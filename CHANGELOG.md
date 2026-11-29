@@ -2,6 +2,11 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-11-29 — Invoice totals: whole rupees, clearer payment lines
+
+- Order totals are saved in whole rupees when an order is created, edited, weighed or its invoice edited; line amounts keep their paise and the invoice shows the difference as "Round off". Totals and payments now match exactly, so paise credits no longer build up.
+- Invoice: the Total is larger and bolder. Received/Balance lines are gone: unpaid shows just the Total; fully paid shows a PAID mark on the Total; part paid shows "Paid ₹… · Balance due ₹…". Amounts under ₹10 (left-over paise) aren't shown as payments, and "Advance remaining" appears only for ₹10 or more.
+
 ## 2026-11-27 — Edit Invoice: change a line's vendor
 
 - In Edit Invoice, each line shows its vendor and, in edit mode, a vendor picker. On Save, the line takes the new vendor (and that vendor's rate for the product from Vendor Products, if set), comes off the old vendor's purchase order and goes onto the new vendor's PO for that day; both POs are recalculated. The customer's invoice amounts don't change.

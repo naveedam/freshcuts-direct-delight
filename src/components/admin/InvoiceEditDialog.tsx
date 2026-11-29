@@ -213,10 +213,12 @@ export function InvoiceEditDialog({ open, onOpenChange, order: orderProp, orderI
 
       // Update order total and recompute balance due against amount already paid
       const amountPaid = Number(order.amount_paid) || 0;
-      const newBalanceDue = Math.max(0, totals.grandTotal - amountPaid);
+      // Order totals are kept in whole rupees (the invoice shows the round-off), so payments match exactly.
+      const roundedTotal = Math.round(totals.grandTotal);
+      const newBalanceDue = Math.max(0, roundedTotal - amountPaid);
       const newPaymentStatus = newBalanceDue <= 0.01 ? 'paid' : (amountPaid > 0 ? 'partial' : 'unpaid');
       const { error: orderError } = await supabase.from('orders').update({
-        total_amount: totals.grandTotal,
+        total_amount: roundedTotal,
         balance_due: newBalanceDue,
         payment_status: newPaymentStatus,
       }).eq('id', order.id);
@@ -525,9 +527,15 @@ export function InvoiceEditDialog({ open, onOpenChange, order: orderProp, orderI
                 <span>-{formatCurrency(totals.discountAmount)}</span>
               </div>
             )}
-            <div className="flex justify-between font-bold text-base border-t pt-2">
+            {Math.abs(Math.round(totals.grandTotal) - totals.grandTotal) >= 0.01 && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Round off</span>
+                <span>{Math.round(totals.grandTotal) >= totals.grandTotal ? '+' : '−'}₹{Math.abs(Math.round(totals.grandTotal) - totals.grandTotal).toFixed(2)}</span>
+              </div>
+            )}
+            <div className="flex justify-between font-bold text-lg border-t pt-2">
               <span>Grand Total</span>
-              <span>{formatCurrency(totals.grandTotal)}</span>
+              <span>{formatCurrency(Math.round(totals.grandTotal))}</span>
             </div>
           </div>
         </div>

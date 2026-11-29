@@ -110,10 +110,17 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
     const totalTax = totalCgst + totalSgst + totalIgst;
     const discount = Number(order.discount_amount) || 0;
     const grandTotal = subtotal + totalTax - discount;
+    // Totals are in whole rupees; any paise are shown as a round-off line.
+    const totalRounded = Math.round(grandTotal);
+    const roundOff = Math.round((totalRounded - grandTotal) * 100) / 100;
     const received = Number(order.amount_paid) || 0;
-    // Work the balance out from the rupee amounts printed above it, so Total − Received = Balance
-    // on the invoice itself (₹1,283.50 prints as ₹1,284, and so must its balance).
-    const balance = Math.round(grandTotal) - Math.round(received);
+    // Payment lines only when they mean something: paise left over from earlier rounding aren't
+    // shown as a payment (a "Received ₹1" confused customers).
+    const MEANINGFUL = 10;
+    const receivedShown = received >= MEANINGFUL ? Math.round(received) : 0;
+    const balance = Math.max(0, totalRounded - receivedShown);
+    const isPaid = receivedShown > 0 && balance < MEANINGFUL;
+    const isPartPaid = receivedShown > 0 && !isPaid;
 
     // HSN summary
     const hsnMap = new Map<string, { hsn: string; taxable: number; cgst: number; sgst: number; igst: number; rate: number }>();
@@ -335,24 +342,39 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
                   <span>Discount</span><span style={{ fontWeight: 600 }}>-{formatCurrency(discount)}</span>
                 </div>
               )}
+              {Math.abs(roundOff) >= 0.01 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray500 }}>
+                  <span>Round off</span>
+                  <span>{roundOff > 0 ? '+' : '−'}₹{Math.abs(roundOff).toFixed(2)}</span>
+                </div>
+              )}
             </div>
             <div style={{
-              display: 'flex', justifyContent: 'space-between', padding: '5px 8px',
-              fontSize: '12px', fontWeight: 700, backgroundColor: brandDeep, color: '#ffffff',
-              borderRadius: '3px', marginTop: '4px',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px',
+              fontSize: '17px', fontWeight: 800, backgroundColor: brandDeep, color: '#ffffff',
+              borderRadius: '4px', marginTop: '6px', letterSpacing: '0.2px',
             }}>
-              <span>Total</span><span>{formatCurrency(grandTotal)}</span>
+              <span>Total</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {isPaid && (
+                  <span style={{
+                    fontSize: '10px', fontWeight: 800, letterSpacing: '1px', padding: '2px 6px',
+                    border: '1.5px solid #ffffff', borderRadius: '3px',
+                  }}>PAID</span>
+                )}
+                {formatCurrency(totalRounded)}
+              </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0 0', fontSize: '10px', color: gray700, marginTop: '4px' }}>
-              <span>Received</span><span style={{ fontWeight: 600 }}>{formatCurrency(received)}</span>
-            </div>
-            <div style={{
-              display: 'flex', justifyContent: 'space-between', padding: '2px 0',
-              fontSize: '11px', fontWeight: 700, color: balance > 0 ? '#dc2626' : brand,
-            }}>
-              <span>Balance</span><span>{formatCurrency(Math.abs(balance))}</span>
-            </div>
-            {(partyCredit || 0) > 0.5 && (
+            {isPartPaid && (
+              <div style={{
+                display: 'flex', justifyContent: 'space-between', padding: '5px 0 0',
+                fontSize: '11px', fontWeight: 700, color: '#dc2626',
+              }}>
+                <span style={{ color: gray700, fontWeight: 600 }}>Paid {formatCurrency(receivedShown)}</span>
+                <span>Balance due {formatCurrency(balance)}</span>
+              </div>
+            )}
+            {(partyCredit || 0) >= MEANINGFUL && (
               <div style={{
                 display: 'flex', justifyContent: 'space-between', padding: '4px 0 0',
                 fontSize: '11px', fontWeight: 600, color: '#15803d',

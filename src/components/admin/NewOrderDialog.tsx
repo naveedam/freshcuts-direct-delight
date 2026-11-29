@@ -507,7 +507,7 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
           delivery_date: deliveryDate || istDateString(),
           is_preorder: !!deliveryDate && deliveryDate > istDateString(),
           notes: notes || null,
-          total_amount: finalTotal,
+          total_amount: Math.round(finalTotal), // whole rupees; the invoice shows the round-off
           status: 'pending',
           discount_type: discountType,
           discount_value: parseFloat(discountValue) || 0,

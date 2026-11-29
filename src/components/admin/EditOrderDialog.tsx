@@ -373,13 +373,13 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
       // Update order total and shipping cost
       const { error: orderErr } = await supabase
         .from('orders')
-        .update({ total_amount: totals.total, shipping_cost: parseFloat(shippingCost) || 0 })
+        .update({ total_amount: Math.round(totals.total), shipping_cost: parseFloat(shippingCost) || 0 })
         .eq('id', order.id);
       if (orderErr) throw orderErr;
 
       // Build after snapshot
       const snapshotAfter = {
-        total_amount: totals.total,
+        total_amount: Math.round(totals.total),
         items: activeItems
           .filter((i) => i.product_name)
           .map((i) => {

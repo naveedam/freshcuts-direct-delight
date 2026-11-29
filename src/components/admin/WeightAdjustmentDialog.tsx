@@ -201,7 +201,7 @@ export function WeightAdjustmentDialog({
       const { error: orderError } = await supabase
         .from('orders')
         .update({
-          total_amount: newTotal,
+          total_amount: Math.round(newTotal), // whole rupees; the invoice shows the round-off
           weight_finalized: true,
           weight_finalized_at: new Date().toISOString(),
           discount_type: discountType,
