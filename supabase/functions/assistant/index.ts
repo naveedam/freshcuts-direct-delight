@@ -104,7 +104,8 @@ Answer format (Markdown):
 - Use the rupee sign (₹) and Indian digit grouping (₹1,23,456); use lakh for large figures when natural. No headings.`
 
 // The AI services are sometimes briefly overloaded (429, 500, 503, 529). Wait and try again
-// before giving up: 4 attempts over about 20 seconds, honouring Retry-After when it is short.
+// before giving up: 4 attempts, waiting as long as the service asks (up to 45 seconds a time).
+// A used-up daily quota fails at once with a clear message, as waiting won't help.
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529])
 const RETRY_WAITS = [2000, 5000, 12000]
 async function fetchWithRetry(progress: Progress, url: string, init: RequestInit): Promise<Response> {
@@ -116,19 +117,36 @@ async function fetchWithRetry(progress: Progress, url: string, init: RequestInit
       if (attempt >= RETRY_WAITS.length) throw new ModelError('Could not reach the AI service. Check the connection and try again.')
     }
     if (res && (res.ok || !RETRY_STATUS.has(res.status) || attempt >= RETRY_WAITS.length)) return res
+    let hinted = 0
     if (res) {
-      console.warn('ai service busy', res.status, (await res.text()).slice(0, 200))
+      const body = await res.text()
+      console.warn('ai service busy', res.status, body.slice(0, 1500))
+      if (res.status === 429) {
+        // A daily quota will not come back by waiting: stop now and say so.
+        if (/per ?day|PerDay|daily/i.test(body)) throw new ModelError(dailyQuotaMessage, 429)
+        // Gemini says how long to wait for a per-minute quota ("retryDelay": "37s").
+        const m = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(body)
+        if (m) hinted = Math.ceil(Number(m[1]) * 1000)
+      }
     }
-    const after = Number(res?.headers.get('retry-after'))
-    const wait = after > 0 && after <= 20 ? after * 1000 : RETRY_WAITS[attempt]
-    progress({ type: 'status', text: `The AI service is busy, trying again (${attempt + 2} of ${RETRY_WAITS.length + 1})` })
+    const after = Number(res?.headers.get('retry-after')) * 1000
+    const wait = Math.min(45000, Math.max(RETRY_WAITS[attempt], hinted, after > 0 ? after : 0))
+    progress({
+      type: 'status',
+      text: res?.status === 429
+        ? `Waiting ${Math.round(wait / 1000)}s for the AI service's per-minute limit (try ${attempt + 2} of ${RETRY_WAITS.length + 1})`
+        : `The AI service is busy, trying again (${attempt + 2} of ${RETRY_WAITS.length + 1})`,
+    })
     await new Promise((r) => setTimeout(r, wait))
   }
 }
 
+const dailyQuotaMessage =
+  "Today's free Gemini quota for this model is used up. It resets at 1:30 pm IST. To keep going now, switch GEMINI_MODEL to another model in the Supabase function secrets, or turn on billing for the Gemini API key."
+
 const busyMessage = (status: number) =>
   status === 429
-    ? 'The AI service rate limit was reached. Wait a minute and try again.'
+    ? 'The AI service per-minute limit was still reached after waiting. Wait a minute and try again.'
     : `The AI service is overloaded right now (${status}) and did not recover after several tries. Please try again in a few minutes.`
 
 function forModel(rows: any[]): string {
