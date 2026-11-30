@@ -8,6 +8,7 @@ All notable changes to FreshCuts Daily are documented here.
 - **Same numbers as the app:** sales count invoiced orders only; collections leave out round-off settlements and credit adjustments; margins use the customer's actual weight and the vendor weight × vendor rate; removed order lines are left out; purchase orders carry paid, payment status and outstanding; reconciliation catch-up is flagged; expenses leave out capital and spread overheads over their dates, as the Exec Dashboard does.
 - **Faster:** new daily and monthly summary views and vendor and flat balance views answer most questions in one query; several queries in one step now run at the same time; Claude caches its instructions between steps.
 - **Easier to use:** answers are formatted (bold, bullets, small tables); progress shows live, with a Stop button; each result can be shown as a chart or downloaded to Excel; follow-up questions know which queries the last answer used; the chat is kept when you leave the page (New chat clears it); one-tap shortcuts for the weekly questions.
+- When the AI service is briefly overloaded (503) or rate-limited, the Assistant waits and tries again up to 3 more times, showing "The AI service is busy, trying again", before giving up with a clear message.
 - Run `supabase/migrations/20261130100000_assistant_v2.sql` once, and redeploy the `assistant` edge function.
 
 ## 2026-11-30 — Orders: paise don't make an order "Partial"

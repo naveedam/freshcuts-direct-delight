@@ -103,6 +103,34 @@ Answer format (Markdown):
 - A small table (up to 8 rows) is fine when comparing items. Do not paste long tables: the owner sees every query's full result below your answer and can chart it or download it.
 - Use the rupee sign (₹) and Indian digit grouping (₹1,23,456); use lakh for large figures when natural. No headings.`
 
+// The AI services are sometimes briefly overloaded (429, 500, 503, 529). Wait and try again
+// before giving up: 4 attempts over about 20 seconds, honouring Retry-After when it is short.
+const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529])
+const RETRY_WAITS = [2000, 5000, 12000]
+async function fetchWithRetry(progress: Progress, url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response | null = null
+    try {
+      res = await fetch(url, init)
+    } catch (e) {
+      if (attempt >= RETRY_WAITS.length) throw new ModelError('Could not reach the AI service. Check the connection and try again.')
+    }
+    if (res && (res.ok || !RETRY_STATUS.has(res.status) || attempt >= RETRY_WAITS.length)) return res
+    if (res) {
+      console.warn('ai service busy', res.status, (await res.text()).slice(0, 200))
+    }
+    const after = Number(res?.headers.get('retry-after'))
+    const wait = after > 0 && after <= 20 ? after * 1000 : RETRY_WAITS[attempt]
+    progress({ type: 'status', text: `The AI service is busy, trying again (${attempt + 2} of ${RETRY_WAITS.length + 1})` })
+    await new Promise((r) => setTimeout(r, wait))
+  }
+}
+
+const busyMessage = (status: number) =>
+  status === 429
+    ? 'The AI service rate limit was reached. Wait a minute and try again.'
+    : `The AI service is overloaded right now (${status}) and did not recover after several tries. Please try again in a few minutes.`
+
 function forModel(rows: any[]): string {
   const shown = rows.slice(0, ROWS_TO_MODEL)
   let text = JSON.stringify(shown)
@@ -130,7 +158,8 @@ async function runGemini(o: {
   let answer = ''
 
   for (let i = 0; i < MAX_STEPS; i++) {
-    const res = await fetch(
+    const res = await fetchWithRetry(
+      o.progress,
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(o.model)}:generateContent`,
       {
         method: 'POST',
@@ -162,9 +191,7 @@ async function runGemini(o: {
     )
     if (!res.ok) {
       console.error('gemini error', res.status, (await res.text()).slice(0, 500))
-      if (res.status === 429) {
-        throw new ModelError('Gemini rate limit reached. Wait a minute and try again.', 429)
-      }
+      if (RETRY_STATUS.has(res.status)) throw new ModelError(busyMessage(res.status), res.status === 429 ? 429 : 503)
       throw new ModelError(
         `The AI service returned an error (${res.status}). Check GEMINI_API_KEY and GEMINI_MODEL in the Supabase function secrets.`,
       )
@@ -227,7 +254,7 @@ async function runAnthropic(o: {
   let answer = ''
 
   for (let i = 0; i < MAX_STEPS; i++) {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await fetchWithRetry(o.progress, 'https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'x-api-key': o.apiKey,
@@ -258,11 +285,9 @@ async function runAnthropic(o: {
     })
     if (!res.ok) {
       console.error('anthropic error', res.status, (await res.text()).slice(0, 500))
+      if (RETRY_STATUS.has(res.status)) throw new ModelError(busyMessage(res.status), res.status === 429 ? 429 : 503)
       throw new ModelError(
-        res.status === 429
-          ? 'Rate limit reached. Wait a minute and try again.'
-          : `The AI service returned an error (${res.status}). Check ANTHROPIC_API_KEY in the Supabase function secrets.`,
-        res.status === 429 ? 429 : 502,
+        `The AI service returned an error (${res.status}). Check ANTHROPIC_API_KEY in the Supabase function secrets.`,
       )
     }
     const data = await res.json()
