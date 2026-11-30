@@ -148,6 +148,15 @@ export function PurchaseOrderDetailsDialog({ purchaseOrder, onClose }: PurchaseO
         .update({ unit_cost: newUnitCost, total_cost: newTotalCost, tax_amount: newTaxAmount })
         .eq('id', itemId);
       if (itemError) throw itemError;
+      // Keep the order line's vendor rate in step, so the vendor statement, margins and profitability
+      // use the corrected rate too (and the statement doesn't show the line as differing).
+      if (item.order_item_id) {
+        const { error: oiError } = await supabase
+          .from('order_items')
+          .update({ vendor_cost: newUnitCost })
+          .eq('id', item.order_item_id);
+        if (oiError) throw oiError;
+      }
       const { data: allItems } = await supabase
         .from('purchase_order_items')
         .select('total_cost, tax_amount')

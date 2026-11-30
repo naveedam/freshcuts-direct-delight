@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Loader2, BookOpen } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
+import { isCancelledOrder } from '@/lib/party-dues';
 
 export type PartyKey =
   | { type: 'building'; value: string }
@@ -61,7 +62,7 @@ export function PartyLedgerSheet({ open, onOpenChange, party, title }: Props) {
     type Row = { date: string; type: 'invoice' | 'payment'; ref: string; note?: string | null; split?: number; parts?: { invoice: string; amount: number }[]; debit: number; credit: number; balance: number; cancelled?: boolean };
     const events: Omit<Row, 'balance'>[] = [];
     for (const o of data.orders) {
-      if (o.invoice_cancelled) continue;
+      if (isCancelledOrder(o)) continue;
       events.push({
         date: o.created_at,
         type: 'invoice',
@@ -108,7 +109,7 @@ export function PartyLedgerSheet({ open, onOpenChange, party, title }: Props) {
 
   const totals = useMemo(() => {
     const billed = (data?.orders || [])
-      .filter((o) => !o.invoice_cancelled)
+      .filter((o) => !isCancelledOrder(o))
       .reduce((s, o) => s + (Number(o.total_amount) || 0), 0);
     const paid = (data?.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
     return { billed, paid, outstanding: billed - paid, orderCount: data?.orders?.length || 0 };
@@ -129,7 +130,7 @@ export function PartyLedgerSheet({ open, onOpenChange, party, title }: Props) {
     let pool = 0;
     const shortfalls: { created_at: string; amount: number }[] = [];
     for (const o of sorted) {
-      const total = o.invoice_cancelled ? 0 : (Number(o.total_amount) || 0);
+      const total = isCancelledOrder(o) ? 0 : (Number(o.total_amount) || 0);
       const paid = paidByOrder.get(o.id) || 0;
       if (paid - total > 0.005) pool += paid - total;
       else if (total - paid > 0.005) shortfalls.push({ created_at: o.created_at, amount: total - paid });

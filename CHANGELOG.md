@@ -2,6 +2,22 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-11-30 — Orders: paise don't make an order "Partial"
+
+- An invoice with less than ₹1 left to pay (paise from rounding) now counts as Paid on the Orders screen; "Inv Due" and "Party Due" only appear from ₹1 up.
+
+## 2026-11-19 — Cancelled orders never count as owed
+
+- Party dues, the Orders totals (Total Outstanding, Overdue), the Dashboard and the party ledger now treat a cancelled order exactly like a cancelled invoice: it isn't billed, and any money paid on it counts as the customer's credit against their other invoices. Before, a cancelled order whose invoice wasn't cancelled could still take up a customer's advance in the calculation.
+
+## 2026-11-30 — PO rate corrections reach the order line
+
+- Changing a cost per unit on a purchase order now also updates the linked order line's vendor rate, so the vendor statement, margins and profitability use the corrected rate and the line no longer shows as differing.
+
+## 2026-11-30 — Open tabs pick up new versions
+
+- The app checks for a new release every 5 minutes and when a tab comes back into view. Admin tabs in the background reload by themselves; a tab in use (or the storefront) shows "A new version of the app is available — Reload". Fixes no longer wait for a manual refresh on a tab that's been left open.
+
 ## 2026-11-29 — Invoice totals: whole rupees, clearer payment lines
 
 - Order totals are saved in whole rupees when an order is created, edited, weighed or its invoice edited; line amounts keep their paise and the invoice shows the difference as "Round off". Totals and payments now match exactly, so paise credits no longer build up.

@@ -10,11 +10,16 @@ export interface DueOrder {
   total_amount: number | string | null;
   amount_paid?: number | string | null;
   invoice_cancelled?: boolean | null;
+  status?: string | null;
   phone?: string | null;
   flat_number?: string | null;
   building_name?: string | null;
   customer_email?: string | null;
 }
+
+/** Cancelled orders and cancelled invoices aren't billed to the customer. */
+export const isCancelledOrder = (o: { invoice_cancelled?: boolean | null; status?: string | null }) =>
+  !!o.invoice_cancelled || o.status === 'cancelled';
 
 export function partyKey(o: Partial<DueOrder>): string | null {
   if (o?.phone) return `phone:${String(o.phone).trim().toLowerCase()}`;
@@ -44,7 +49,8 @@ export function invoiceDues(
     let pool = 0;
     const shortfalls: { id: string; amount: number }[] = [];
     for (const o of list) {
-      const total = o.invoice_cancelled ? 0 : (Number(o.total_amount) || 0);
+      // A cancelled order or invoice isn't owed; any money paid on it counts as credit.
+      const total = isCancelledOrder(o) ? 0 : (Number(o.total_amount) || 0);
       const paid = paidByOrder.get(o.id) || 0;
       if (paid - total > 0.005) pool += paid - total;
       else if (total - paid > 0.005) shortfalls.push({ id: o.id, amount: total - paid });

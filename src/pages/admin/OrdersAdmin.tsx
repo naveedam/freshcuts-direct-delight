@@ -125,8 +125,9 @@ export default function OrdersAdmin() {
   const paymentStatusOf = (o: any): string => {
     if (o.invoice_cancelled || !invoiceDueMap.has(o.id)) return o.payment_status;
     const due = invoiceDueMap.get(o.id)!;
-    if (due <= 0.01) return 'paid';
-    return due < (Number(o.total_amount) || 0) - 0.01 ? 'partial' : 'unpaid';
+    // Less than ₹1 left is rounding (paise), not a part payment: the order counts as paid.
+    if (due < 1) return 'paid';
+    return due < (Number(o.total_amount) || 0) - 1 ? 'partial' : 'unpaid';
   };
 
   // Typing stays instant: the list catches up with the search box a moment later instead of
@@ -1153,7 +1154,7 @@ export default function OrdersAdmin() {
                                 <Badge variant="destructive" className="text-xs">Pending</Badge>
                               )}
                             </Button>
-                            {!order.invoice_cancelled && invoiceDue > 0.01 && (
+                            {!order.invoice_cancelled && invoiceDue >= 1 && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <p className="text-[11px] font-semibold text-destructive mt-0.5 leading-tight cursor-help">
@@ -1163,7 +1164,7 @@ export default function OrdersAdmin() {
                                 <TooltipContent>Amount pending for this invoice</TooltipContent>
                               </Tooltip>
                             )}
-                            {!order.invoice_cancelled && otherPartyDue > 0.01 && lk && (
+                            {!order.invoice_cancelled && otherPartyDue >= 1 && lk && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <button
