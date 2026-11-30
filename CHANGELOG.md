@@ -2,6 +2,14 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-11-30 — Assistant: safer, matches the app, faster, easier to use
+
+- **Safety:** every Assistant query now runs in a read-only transaction and can only reach the analytics views, so a generated query can no longer call an app function that changes data.
+- **Same numbers as the app:** sales count invoiced orders only; collections leave out round-off settlements and credit adjustments; margins use the customer's actual weight and the vendor weight × vendor rate; removed order lines are left out; purchase orders carry paid, payment status and outstanding; reconciliation catch-up is flagged; expenses leave out capital and spread overheads over their dates, as the Exec Dashboard does.
+- **Faster:** new daily and monthly summary views and vendor and flat balance views answer most questions in one query; several queries in one step now run at the same time; Claude caches its instructions between steps.
+- **Easier to use:** answers are formatted (bold, bullets, small tables); progress shows live, with a Stop button; each result can be shown as a chart or downloaded to Excel; follow-up questions know which queries the last answer used; the chat is kept when you leave the page (New chat clears it); one-tap shortcuts for the weekly questions.
+- Run `supabase/migrations/20261130100000_assistant_v2.sql` once, and redeploy the `assistant` edge function.
+
 ## 2026-11-30 — Orders: paise don't make an order "Partial"
 
 - An invoice with less than ₹1 left to pay (paise from rounding) now counts as Paid on the Orders screen; "Inv Due" and "Party Due" only appear from ₹1 up.

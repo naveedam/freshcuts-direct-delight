@@ -1,5 +1,6 @@
 -- FreshCuts Daily: Assistant sandbox. Run once in the Supabase SQL editor (new project).
--- Safe to re-run.
+-- Safe to re-run. Then run supabase/migrations/20261130100000_assistant_v2.sql, which replaces the
+-- views and the query runner below with the current versions.
 
 -- 1. Sandbox schema and a read-only role that can see only the analytics views
 CREATE SCHEMA IF NOT EXISTS analytics;

@@ -21,11 +21,11 @@ const MAX_STEPS = 8
 const HOURLY_LIMIT = 40
 const ROWS_TO_MODEL = 60
 const CHARS_TO_MODEL = 12000
-const ROWS_TO_UI = 100
+const ROWS_TO_UI = 500 // all rows, so the page can chart them and download them to Excel
 
 const TOOL_NAME = 'run_sql'
 const TOOL_DESCRIPTION =
-  'Run ONE read-only PostgreSQL SELECT (or WITH ... SELECT) against the analytics views. Returns up to 500 rows as JSON. Call it as many times as needed, one query per call.'
+  'Run ONE read-only PostgreSQL SELECT (or WITH ... SELECT) against the analytics views. Returns up to 500 rows as JSON. When you need several independent queries, request them together in the same turn: they run at the same time.'
 const SQL_DESCRIPTION = 'A single SELECT or WITH ... SELECT statement.'
 const PURPOSE_DESCRIPTION = 'One short line: what this query checks.'
 
@@ -39,7 +39,8 @@ class ModelError extends Error {
 
 type Turn = { role: string; content: string }
 type ExecSql = (sql: string, purpose?: string) => Promise<{ text: string; isError: boolean }>
-type RunResult = { answer: string; inTok: number; outTok: number }
+type RunResult = { answer: string; inTok: number; outTok: number; cacheTok?: number }
+type Progress = (event: Record<string, unknown>) => void
 
 const istToday = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -48,37 +49,59 @@ const istToday = () =>
 
 const systemPrompt = (today: string) => `You are the executive assistant for FreshCuts Daily, a fresh meat and fish delivery business serving apartment communities in Bangalore, India. You help the owner understand and run the business by querying its database. Today is ${today} (IST). All money is in Indian rupees.
 
-You can run read-only PostgreSQL queries with the run_sql tool. You can query ONLY these views (names may be used unqualified):
+You can run read-only PostgreSQL queries with the run_sql tool. You can query ONLY these views (names may be used unqualified). All dates are IST calendar dates.
 
-orders(order_id, order_date, invoice_number, building_name, flat_number, status, order_source, total_amount, shipping_cost, discount_amount, weight_finalized)
-  One row per non-cancelled order. order_date is the IST calendar date. total_amount is what the customer is billed. shipping_cost is the shipping charged on that order.
-order_items(item_id, order_id, order_date, building_name, flat_number, product_name, category_name, quantity, unit_price, total_price, vendor_cost, vendor_name, actual_weight)
-  One row per order line. unit_price is the selling price per unit (kg or piece); vendor_cost is the buying price per unit. Gross margin of a line is about (unit_price - vendor_cost) * quantity. vendor_cost can be missing or 0 on some lines; say so when it affects an answer.
-payments(payment_id, payment_date, amount, payment_method, building_name, flat_number, invoice_number)
-  Money received from customers.
-purchase_orders(po_id, po_number, vendor_name, po_date, status, subtotal, tax_amount, total_amount)
-  Vendor purchase orders (cancelled ones excluded). Vendor cost for a period is the sum of total_amount by po_date.
-purchase_items(line_id, vendor_name, po_date, po_number, product_name, quantity, unit_cost, total_cost)
-vendor_payments(payment_id, vendor_name, payment_date, amount, payment_method)
-expenses(expense_id, expense_date, category, sub_category, amount, paid_by)
+START HERE (one query answers most questions):
+monthly_summary(month, orders, sales, active_flats, avg_order_value, collections, purchases, reconciliation_purchases, expenses, gross_profit, net_profit)
+daily_summary(day, orders, sales, active_flats, collections, purchases, reconciliation_purchases, expenses, gross_profit, net_profit)
+  The Exec Dashboard figures. month is the first day of the month. active_flats in daily_summary is per day; do not add days up to get a month's active flats (use monthly_summary or count distinct from orders).
+vendor_balances(vendor_name, po_count, purchases, paid, outstanding, advance, last_po_date, last_payment_date)
+  What each vendor is owed right now; the same figures as the Vendors screen. advance = paid but not yet applied to a purchase order.
+flat_balances(building_name, flat_number, orders, billed, cash_received, received_incl_adjustments, balance, last_order_date, last_payment_date)
+  What each flat owes right now. balance > 0 means the flat owes us; < 0 means credit (paid in advance); under 1 rupee is already shown as 0.
+
+DETAIL VIEWS:
+orders(order_id, order_date, invoice_number, building_name, flat_number, status, order_source, invoiced, total_amount, shipping_cost, discount_amount, weight_finalized)
+  One row per non-cancelled order. invoiced = true once billed to the customer; only invoiced orders count as sales.
+order_items(item_id, order_id, order_date, invoiced, invoice_number, building_name, flat_number, product_name, category_name, sold_by, ordered_qty, billed_qty, unit_price, total_price, vendor_name, vendor_cost, vendor_qty, line_cost, cost_missing)
+  One row per order line (removed lines excluded). sold_by is 'kg' or 'piece'. billed_qty is what the customer paid for (actual weight); total_price is the line's sale value. vendor_qty is what the vendor was paid for; line_cost = vendor_qty x vendor_cost. Line margin = total_price - line_cost. Where cost_missing is true the margin is unreliable: say how many lines are affected.
+payments(payment_id, order_id, payment_date, amount, payment_method, is_adjustment, building_name, flat_number, invoice_number)
+  Customer payments. is_adjustment rows are round-off settlements and credit adjustments, NOT money received.
+purchase_orders(po_id, po_number, vendor_name, po_date, status, subtotal, tax_amount, total_amount, paid_amount, payment_status, outstanding, reconciliation_amount, is_reconciliation)
+  Vendor purchase orders (cancelled ones excluded). outstanding = what is still owed on that PO. reconciliation_amount is catch-up added when matching a vendor's own records; it belongs to earlier periods.
+purchase_items(line_id, po_id, po_number, vendor_name, po_date, status, product_name, quantity, unit_cost, total_cost, tax_amount, is_reconciliation, invoice_number, building_name, flat_number)
+  Purchase order lines; quantity is in kg (3 decimals) or pieces. invoice_number/building/flat show which customer order the line was bought for.
+vendor_payments(payment_id, vendor_name, payment_date, amount, payment_method, po_number)
+expenses(expense_id, expense_date, category, sub_category, amount, paid_by, expense_type, spread_from, spread_to)
+  Raw expense entries. expense_type: 'daily', 'overhead' or 'capital'.
+expense_daily(day, category, amount)
+  Running expenses per day as the dashboard counts them: capital excluded, overheads with spread dates shared evenly over their span. Use this (not expenses) for expense totals and profit.
 products(product_id, product_name, category_name, price, unit, is_published, in_stock)
 live_chicken_rates(rate_date, rate)
   The daily live chicken rate per kg used to price chicken bought from M N Broilers.
 
 Business rules:
-- A customer is a flat: identify it by building_name and flat_number together. Phone numbers are not available. "Active flats" means distinct (building_name, flat_number) with an order in the period.
-- Sales or revenue = sum of orders.total_amount. Collections = sum of payments.amount.
-- What a flat or building owes = billed (sum of orders.total_amount) minus received (sum of payments.amount). A negative result means the customer has paid in advance (credit). No stored paid or due columns are available, on purpose.
-- Gross profit = sales minus vendor cost (from purchase_orders for the period). Net profit also subtracts expenses.
-- Dates are already IST. To group by month use date_trunc('month', order_date). Weeks start on Monday.
+- A customer is a flat: building_name and flat_number together. Phone numbers and names are not available.
+- Sales = invoiced orders' total_amount. Collections = payments where NOT is_adjustment. Never count adjustments as money received.
+- Dues: use flat_balances for customers and vendor_balances for vendors. Do not work dues out from scratch.
+- Purchases for a period = purchase_orders.total_amount by po_date. Large reconciliation_purchases make that period look worse than it was: always mention them when non-zero, and give the figure without them as well.
+- Gross profit = sales - purchases; net profit also subtracts expense_daily. Capital purchases (equipment) are not running expenses.
+- Weights have 3 decimals; pieces are whole numbers. Money: whole rupees in answers.
+- Weeks run Monday to Sunday (date_trunc('week', ...) starts on Monday). Financial year starts 1 April.
 - Write PostgreSQL. One SELECT (or WITH ... SELECT) per tool call, no semicolons or comments. Add LIMIT when listing rows. Prefer aggregated results over long lists.
 
 How to work:
-- Plan briefly, run the queries you need (several in a row is fine), then answer. Base every number on query results; never guess or invent figures.
-- For why or what-changed questions, break the change down: orders x average order value x active flats; compare with the previous period; check which buildings or flats dropped out; product or category mix; vendor cost changes. Say clearly what the data shows and what it cannot show (festivals, weather, competitors). Label any explanation that is only a hypothesis.
+- Start from the summary views. Ask for independent queries together in one turn: they run in parallel, which is much faster than one after another.
+- Base every number on query results; never guess or invent figures.
+- For why or what-changed questions, break the change down: orders x average order value x active flats; compare with the previous period; check which buildings or flats dropped out; product or category mix; vendor cost changes; reconciliation. Say what the data shows and what it cannot show (festivals, weather, competitors). Label any hypothesis as such.
 - If the question is ambiguous (for example sales versus collections), pick the most likely reading, answer it, and state your assumption in one line.
-- You are read-only. If asked to change data, explain that you cannot and point to the relevant admin screen.
-- Answer in plain, concise language for a busy business owner: lead with the answer, then 2-4 supporting points. Use the rupee sign; use lakh for large figures when natural. Do not paste long tables; the owner can see the queries and results below your answer.`
+- A follow-up question refers to the previous answer; reuse the earlier queries (listed in the conversation) where they help.
+- You are read-only. If asked to change data, say you cannot and name the admin screen to use.
+
+Answer format (Markdown):
+- Lead with the answer in one or two sentences, with the key figure in **bold**. Then 2-4 short bullet points.
+- A small table (up to 8 rows) is fine when comparing items. Do not paste long tables: the owner sees every query's full result below your answer and can chart it or download it.
+- Use the rupee sign (₹) and Indian digit grouping (₹1,23,456); use lakh for large figures when natural. No headings.`
 
 function forModel(rows: any[]): string {
   const shown = rows.slice(0, ROWS_TO_MODEL)
@@ -96,6 +119,7 @@ async function runGemini(o: {
   history: Turn[]
   question: string
   execSql: ExecSql
+  progress: Progress
 }): Promise<RunResult> {
   const contents: any[] = [
     ...o.history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.content }] })),
@@ -168,19 +192,21 @@ async function runGemini(o: {
       break
     }
 
-    const responses: any[] = []
-    for (const p of calls) {
+    // Run this turn's queries at the same time.
+    o.progress({ type: 'status', text: calls.length > 1 ? `Running ${calls.length} queries` : 'Running a query' })
+    const responses = await Promise.all(calls.map(async (p: any) => {
       const args = p.functionCall.args ?? {}
       const r = await o.execSql(String(args.sql ?? ''), args.purpose ? String(args.purpose) : undefined)
-      responses.push({
+      return {
         functionResponse: {
           ...(p.functionCall.id ? { id: p.functionCall.id } : {}),
           name: p.functionCall.name,
           response: r.isError ? { error: r.text } : { output: r.text },
         },
-      })
-    }
+      }
+    }))
     contents.push({ role: 'user', parts: responses })
+    o.progress({ type: 'status', text: 'Reading the results' })
   }
   return { answer, inTok, outTok }
 }
@@ -192,10 +218,12 @@ async function runAnthropic(o: {
   history: Turn[]
   question: string
   execSql: ExecSql
+  progress: Progress
 }): Promise<RunResult> {
   const messages: any[] = [...o.history, { role: 'user', content: o.question }]
   let inTok = 0
   let outTok = 0
+  let cacheTok = 0
   let answer = ''
 
   for (let i = 0; i < MAX_STEPS; i++) {
@@ -209,7 +237,8 @@ async function runAnthropic(o: {
       body: JSON.stringify({
         model: ANTHROPIC_MODEL,
         max_tokens: 2000,
-        system: o.system,
+        // The long system prompt and tool are the same on every step: cache them.
+        system: [{ type: 'text', text: o.system, cache_control: { type: 'ephemeral' } }],
         tools: [
           {
             name: TOOL_NAME,
@@ -237,7 +266,8 @@ async function runAnthropic(o: {
       )
     }
     const data = await res.json()
-    inTok += data.usage?.input_tokens ?? 0
+    inTok += (data.usage?.input_tokens ?? 0) + (data.usage?.cache_creation_input_tokens ?? 0)
+    cacheTok += data.usage?.cache_read_input_tokens ?? 0
     outTok += data.usage?.output_tokens ?? 0
     messages.push({ role: 'assistant', content: data.content })
 
@@ -250,23 +280,25 @@ async function runAnthropic(o: {
       break
     }
 
-    const results: any[] = []
-    for (const block of data.content) {
-      if (block.type !== 'tool_use') continue
+    // Run this turn's queries at the same time.
+    const uses = (data.content || []).filter((b: any) => b.type === 'tool_use')
+    o.progress({ type: 'status', text: uses.length > 1 ? `Running ${uses.length} queries` : 'Running a query' })
+    const results = await Promise.all(uses.map(async (block: any) => {
       const r = await o.execSql(
         String(block.input?.sql ?? ''),
         block.input?.purpose ? String(block.input.purpose) : undefined,
       )
-      results.push({
+      return {
         type: 'tool_result',
         tool_use_id: block.id,
         content: r.text,
         ...(r.isError ? { is_error: true } : {}),
-      })
-    }
+      }
+    }))
     messages.push({ role: 'user', content: results })
+    o.progress({ type: 'status', text: 'Reading the results' })
   }
-  return { answer, inTok, outTok }
+  return { answer, inTok, outTok, cacheTok }
 }
 
 Deno.serve(async (req) => {
@@ -309,11 +341,19 @@ Deno.serve(async (req) => {
     if (question.length < 2 || question.length > 1000) {
       return json({ error: 'Please ask a question (up to 1000 characters).' }, 400)
     }
+    const stream = body?.stream === true
     const history: Turn[] = []
     const rawHistory = Array.isArray(body?.history) ? body.history.slice(-6) : []
     for (const h of rawHistory) {
       const role = h?.role === 'assistant' ? 'assistant' : h?.role === 'user' ? 'user' : null
-      const text = String(h?.text ?? '').slice(0, 2000)
+      let text = String(h?.text ?? '').slice(0, 2000)
+      // For follow-ups, tell the model which queries produced the previous answer.
+      if (role === 'assistant' && Array.isArray(h?.queries) && h.queries.length) {
+        const q = h.queries.slice(0, 6)
+          .map((x: any) => `- ${String(x?.purpose ?? '').slice(0, 120)}: ${String(x?.sql ?? '').slice(0, 600)}`)
+          .join('\n')
+        text += `\n\n[Queries used for this answer]\n${q}`
+      }
       if (!role || !text) continue
       const expected = history.length % 2 === 0 ? 'user' : 'assistant'
       if (role !== expected) continue
@@ -338,57 +378,97 @@ Deno.serve(async (req) => {
 
     // 4. Query runner: runs as the signed-in admin, through the read-only sandbox in the database
     const steps: any[] = []
+    let send: Progress = () => {}
     const execSql: ExecSql = async (sql, purpose) => {
+      const started = Date.now()
       const { data: rows, error } = await supabaseAuth.rpc('assistant_query', { p_query: sql })
+      const ms = Date.now() - started
       if (error) {
-        steps.push({ purpose, sql, columns: [], rows: [], rowCount: 0, error: error.message })
+        const step = { purpose, sql, columns: [], rows: [], rowCount: 0, error: error.message, ms }
+        steps.push(step)
+        send({ type: 'step', step })
         return { text: 'Error: ' + error.message, isError: true }
       }
       const list: any[] = Array.isArray(rows) ? rows : []
-      steps.push({
+      const step = {
         purpose,
         sql,
         columns: list.length ? Object.keys(list[0]) : [],
         rows: list.slice(0, ROWS_TO_UI),
         rowCount: list.length,
-      })
+        ms,
+      }
+      steps.push(step)
+      send({ type: 'step', step })
       return { text: list.length ? forModel(list) : 'No rows returned.', isError: false }
     }
 
-    // 5. Run the model loop
+    // 5. Run the model loop, then log it
     const system = systemPrompt(istToday())
-    let result: RunResult
-    let modelLabel: string
-    try {
+    const run = async (): Promise<Record<string, unknown>> => {
+      let result: RunResult
+      let modelLabel: string
       if (geminiKey) {
         const model = Deno.env.get('GEMINI_MODEL') || DEFAULT_GEMINI_MODEL
         modelLabel = 'gemini:' + model
-        result = await runGemini({ apiKey: geminiKey, model, system, history, question, execSql })
+        result = await runGemini({ apiKey: geminiKey, model, system, history, question, execSql, progress: send })
       } else {
         modelLabel = 'anthropic:' + ANTHROPIC_MODEL
-        result = await runAnthropic({ apiKey: anthropicKey!, system, history, question, execSql })
+        result = await runAnthropic({ apiKey: anthropicKey!, system, history, question, execSql, progress: send })
       }
-    } catch (e) {
-      if (e instanceof ModelError) return json({ error: e.message }, e.status)
-      throw e
+      const answer =
+        result.answer ||
+        'I could not finish this analysis within my step limit. The queries I ran are listed below; try a narrower question.'
+
+      // Audit log: question, answer and the SQL (not the result rows)
+      await admin.from('assistant_log').insert({
+        user_id: userId,
+        question,
+        answer,
+        queries: steps.map((s) => ({ purpose: s.purpose ?? null, sql: s.sql, rowCount: s.rowCount, error: s.error ?? null, ms: s.ms })),
+        model: modelLabel,
+        input_tokens: result.inTok,
+        output_tokens: result.outTok,
+      })
+      return { answer, steps, usage: { input: result.inTok, output: result.outTok, cached: result.cacheTok ?? 0 } }
     }
 
-    const answer =
-      result.answer ||
-      'I could not finish this analysis within my step limit. The queries I ran are listed below; try a narrower question.'
+    if (!stream) {
+      try {
+        return json(await run())
+      } catch (e) {
+        if (e instanceof ModelError) return json({ error: e.message }, e.status)
+        throw e
+      }
+    }
 
-    // 6. Audit log: question, answer and the SQL (not the result rows)
-    await admin.from('assistant_log').insert({
-      user_id: userId,
-      question,
-      answer,
-      queries: steps.map((s) => ({ purpose: s.purpose ?? null, sql: s.sql, rowCount: s.rowCount, error: s.error ?? null })),
-      model: modelLabel,
-      input_tokens: result.inTok,
-      output_tokens: result.outTok,
+    // Streaming: one JSON object per line. 'status' and 'step' events as the work happens,
+    // then 'done' (with the answer) or 'error'.
+    const encoder = new TextEncoder()
+    const body$ = new ReadableStream({
+      async start(controller) {
+        let open = true
+        send = (event) => {
+          if (!open) return
+          try { controller.enqueue(encoder.encode(JSON.stringify(event) + '\n')) } catch { open = false }
+        }
+        const ping = setInterval(() => send({ type: 'ping' }), 15000)
+        send({ type: 'status', text: 'Planning the queries' })
+        try {
+          send({ type: 'done', ...(await run()) })
+        } catch (e) {
+          if (!(e instanceof ModelError)) console.error('assistant error', e)
+          send({ type: 'error', error: e instanceof ModelError ? e.message : 'Something went wrong. Please try again.' })
+        } finally {
+          clearInterval(ping)
+          open = false
+          try { controller.close() } catch { /* already closed */ }
+        }
+      },
     })
-
-    return json({ answer, steps, usage: { input: result.inTok, output: result.outTok } })
+    return new Response(body$, {
+      headers: { ...corsHeaders, 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-cache' },
+    })
   } catch (e) {
     console.error('assistant error', e)
     return json({ error: 'Something went wrong. Please try again.' }, 500)
