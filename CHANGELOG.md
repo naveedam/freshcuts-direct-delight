@@ -2,6 +2,13 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-01 — Customer payments always sit on the invoices they pay
+
+- The database now keeps every customer's money on the right invoices, whichever screen records a payment or changes an order: money beyond an invoice's total (or paid on a cancelled order) moves to the customer's oldest unpaid invoices, splitting a payment when needed (the parts keep its date, method and reference); anything left over is credit, used automatically by the next order. A round-off settlement is never moved; it shrinks when no longer needed.
+- Every invoice's paid, balance and status now match its own payments, so invoices, the Orders list, the ledger and the Assistant agree without pooling tricks. Converting an order to a sale no longer edits balances to "apply" credit; the payment window and Record Payment no longer write order figures themselves.
+- Order totals are always whole rupees.
+- One-off clean-up (run `supabase/migrations/20261201120000_customer_payment_allocation.sql` once): paise left over from rounding removed, every customer's payments re-spread, every invoice recomputed. Every change is logged in `customer_payment_moves`.
+
 ## 2026-12-01 — Edit Order: changing a vendor moves the purchase order line
 
 - Changing a line's vendor in Edit Order used to leave the line on the old vendor's purchase order (seer fish on INV-2026-02887 stayed on Feroz's PO-2026-02200 after it was moved to Mangaluru). Saving now updates the purchase orders of any order that is already on one: the line moves to the new vendor's PO, and quantity changes and added lines follow too. Picking a new vendor also brings that vendor's rate from Vendor Products, and the change is recorded in the order's edit log.

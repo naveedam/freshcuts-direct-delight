@@ -110,7 +110,9 @@ export function OrderPaymentDialog({ open, onOpenChange, order, partyDue }: Orde
     mutationFn: async () => {
       const payAmount = parseFloat(amount);
       if (isNaN(payAmount) || payAmount <= 0) throw new Error('Invalid amount');
-      // Excess payments allowed — will show as credit (negative balance)
+      // More than this invoice's balance is fine: the database moves the extra to the customer's
+      // other unpaid invoices (oldest first) and keeps any rest as credit. It also updates every
+      // invoice's paid, balance and status, so nothing is written to the order here.
 
       const { error: payError } = await supabase.from('customer_payments').insert({
         order_id: order.id,
@@ -122,16 +124,7 @@ export function OrderPaymentDialog({ open, onOpenChange, order, partyDue }: Orde
       });
       if (payError) throw payError;
 
-      const newTotalPaid = totalPaid + payAmount;
-      const newBalance = orderTotal - newTotalPaid;
-      const newStatus = newBalance <= 0.01 ? 'paid' : newTotalPaid > 0 ? 'partial' : 'unpaid';
-
-      const { error: orderErr } = await supabase.from('orders').update({
-        amount_paid: newTotalPaid,
-        balance_due: newBalance,
-        payment_status: newStatus,
-      }).eq('id', order.id);
-      if (orderErr) throw orderErr;
+      const newStatus = balanceDue - payAmount < 1 ? 'paid' : 'partial';
       return newStatus;
     },
     onSuccess: (newStatus) => {

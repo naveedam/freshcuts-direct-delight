@@ -99,17 +99,10 @@ export function PartyBulkPaymentDialog({ open, onOpenChange, party, title }: Pro
         } as any);
         if (payErr) throw payErr;
 
+        // The database updates each invoice's paid, balance and status (and moves any extra to
+        // the customer's oldest unpaid invoices), so only the working copy is updated here.
         const cur = state.get(orderId)!;
-        const newPaid = cur.amount_paid + applied;
-        const newBalance = cur.total_amount - newPaid;
-        const newStatus = newBalance <= 0.01 ? 'paid' : newPaid > 0 ? 'partial' : 'unpaid';
-        const { error: orderErr } = await supabase.from('orders').update({
-          amount_paid: newPaid,
-          balance_due: newBalance,
-          payment_status: newStatus,
-        }).eq('id', orderId);
-        if (orderErr) throw orderErr;
-        state.set(orderId, { ...cur, amount_paid: newPaid });
+        state.set(orderId, { ...cur, amount_paid: cur.amount_paid + applied });
       };
 
       // Step 1: settle outstanding orders oldest-first, as before.
