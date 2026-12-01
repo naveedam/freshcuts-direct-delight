@@ -18,6 +18,9 @@ interface OrderPaymentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   order: any;
+  /** What is still owed on this invoice after the customer's credit from overpaid invoices is
+   *  applied (the Orders list's "Inv Due"). Without it, only this invoice's own payments count. */
+  partyDue?: number;
 }
 
 const PAYMENT_METHODS = [
@@ -28,7 +31,7 @@ const PAYMENT_METHODS = [
   { value: 'cheque', label: 'Cheque' },
 ];
 
-export function OrderPaymentDialog({ open, onOpenChange, order }: OrderPaymentDialogProps) {
+export function OrderPaymentDialog({ open, onOpenChange, order, partyDue }: OrderPaymentDialogProps) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [showForm, setShowForm] = useState(false);
@@ -54,7 +57,11 @@ export function OrderPaymentDialog({ open, onOpenChange, order }: OrderPaymentDi
 
   const totalPaid = payments?.reduce((sum, p) => sum + Number(p.amount), 0) || 0;
   const orderTotal = Number(order?.total_amount) || 0;
-  const balanceDue = orderTotal - totalPaid;
+  // This invoice's own balance, and what is really owed once the customer's credit is used.
+  // The amount is pre-filled with the second, so credit isn't paid for twice.
+  const invoiceBalance = orderTotal - totalPaid;
+  const balanceDue = partyDue != null && Number.isFinite(partyDue) ? Math.min(invoiceBalance, partyDue) : invoiceBalance;
+  const coveredByCredit = Math.max(0, invoiceBalance - Math.max(0, balanceDue));
 
   // Open straight into the payment form with the balance filled in, so a full payment is one click.
   useEffect(() => {
@@ -66,7 +73,7 @@ export function OrderPaymentDialog({ open, onOpenChange, order }: OrderPaymentDi
       setShowForm(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, isLoading, order?.id]);
+  }, [open, isLoading, order?.id, partyDue]);
 
   // Settle a small agreed shortfall (discount or round-off) so the invoice and Party Due show
   // nothing owed. Recorded as an adjustment, not money received, and kept in the payment history.
@@ -182,6 +189,13 @@ export function OrderPaymentDialog({ open, onOpenChange, order }: OrderPaymentDi
           </div>
         </div>
 
+        {coveredByCredit > 0.01 && (
+          <p className="text-xs text-muted-foreground text-center">
+            {formatCurrency(coveredByCredit)} of this invoice is covered by the customer's credit from an overpaid invoice
+            {balanceDue > 0.01 ? `, so only ${formatCurrency(balanceDue)} is left to collect.` : ', so nothing is left to collect.'}
+          </p>
+        )}
+
         <div className="text-center">
           {getStatusBadge(balanceDue <= 0.01 ? 'paid' : totalPaid > 0 ? 'partial' : 'unpaid')}
         </div>
@@ -230,7 +244,7 @@ export function OrderPaymentDialog({ open, onOpenChange, order }: OrderPaymentDi
                   type="number"
                   step="0.01"
                   min="0.01"
-                  max={balanceDue}
+                  max={Math.max(balanceDue, invoiceBalance)}
                   placeholder={`Max: ${balanceDue.toFixed(2)}`}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}

@@ -1492,6 +1492,7 @@ export default function OrdersAdmin() {
           open={!!paymentOrder}
           onOpenChange={(open) => !open && setPaymentOrder(null)}
           order={paymentOrder}
+          partyDue={paymentOrder && invoiceDueMap.has(paymentOrder.id) ? invoiceDueMap.get(paymentOrder.id) : undefined}
         />
 
         {/* Party Ledger Sheet */}

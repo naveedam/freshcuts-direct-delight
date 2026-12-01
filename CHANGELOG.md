@@ -2,6 +2,10 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-01 — Orders: the payment window uses the customer's credit
+
+- Clicking an invoice's Pending badge used to pre-fill that invoice's own balance, ignoring credit the customer already had from an overpaid invoice. Paying each invoice that way recorded the credit amount twice and left a false credit (Zenith B2901: ₹621). The window now pre-fills what is really left to collect (the same figure as Inv Due), says how much is covered by credit, and the Settle option uses the same figure.
+
 ## 2026-11-30 — Assistant: safer, matches the app, faster, easier to use
 
 - **Safety:** every Assistant query now runs in a read-only transaction and can only reach the analytics views, so a generated query can no longer call an app function that changes data.
