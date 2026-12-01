@@ -2,6 +2,10 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-01 — Edit Order: changing a vendor moves the purchase order line
+
+- Changing a line's vendor in Edit Order used to leave the line on the old vendor's purchase order (seer fish on INV-2026-02887 stayed on Feroz's PO-2026-02200 after it was moved to Mangaluru). Saving now updates the purchase orders of any order that is already on one: the line moves to the new vendor's PO, and quantity changes and added lines follow too. Picking a new vendor also brings that vendor's rate from Vendor Products, and the change is recorded in the order's edit log.
+
 ## 2026-12-01 — Orders: the payment window uses the customer's credit
 
 - Clicking an invoice's Pending badge used to pre-fill that invoice's own balance, ignoring credit the customer already had from an overpaid invoice. Paying each invoice that way recorded the credit amount twice and left a false credit (Zenith B2901: ₹621). The window now pre-fills what is really left to collect (the same figure as Inv Due), says how much is covered by credit, and the Settle option uses the same figure.

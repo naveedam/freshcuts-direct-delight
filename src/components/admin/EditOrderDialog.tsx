@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { refreshPOTotals } from '@/lib/po-lifecycle';
+import { refreshPOTotals, syncPOsFromWeightAdjustment } from '@/lib/po-lifecycle';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { gstTypeToUi, resolveGst } from '@/lib/gst-ui';
@@ -190,6 +190,11 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
         if (!next[i]._removed) activeIdx++;
         if (activeIdx === index) {
           next[i] = { ...next[i], [field]: value };
+          // A new vendor brings its own rate for the product (Vendor Products), when one is set.
+          if (field === 'vendor_id' && value) {
+            const rate = Number(vendorProducts?.find((vp: any) => vp.product_id === next[i].product_id && vp.vendor_id === value)?.cost_price);
+            if (rate > 0) next[i] = { ...next[i], vendor_cost: rate };
+          }
           break;
         }
       }
@@ -413,12 +418,25 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
         if (Number(orig.quantity) !== item.quantity) diffs.quantity = { before: Number(orig.quantity), after: item.quantity };
         if (Number(orig.unit_price) !== item.unit_price) diffs.unit_price = { before: Number(orig.unit_price), after: item.unit_price };
         if (orig.product_name !== item.product_name) diffs.product_name = { before: orig.product_name, after: item.product_name };
+        if (((orig as any).vendor_id ?? null) !== (item.vendor_id ?? null)) diffs.vendor_id = { before: (orig as any).vendor_id ?? null, after: item.vendor_id ?? null };
         if (Object.keys(diffs).length > 0) {
           changes.push({ type: 'item_modified', product_name: item.product_name, item_id: item.id, diffs });
         }
       }
       if (order.total_amount !== totals.total) {
         changes.push({ type: 'total_changed', before: order.total_amount, after: totals.total });
+      }
+
+      // Once an order is on vendor purchase orders, keep them in step: a changed vendor moves the
+      // line to the new vendor's PO (and off the old one); changed or added lines update their POs.
+      // Orders not yet on a PO are left alone: their lines are added when weights are saved.
+      const { count: poLines } = await supabase
+        .from('purchase_order_items')
+        .select('id', { count: 'exact', head: true })
+        .eq('order_id', order.id);
+      if ((poLines ?? 0) > 0) {
+        const r = await syncPOsFromWeightAdjustment(order.id);
+        if (!r.success) toast.warning('Order saved, but the vendor purchase orders could not be updated: ' + (r.error || 'unknown error'));
       }
 
       // Write audit log
