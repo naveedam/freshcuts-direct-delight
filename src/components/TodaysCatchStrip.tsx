@@ -57,10 +57,7 @@ export function TodaysCatchStrip() {
   return (
     <div className="bg-card border-b border-border py-5">
       <div className="container mx-auto px-4">
-        <div className="flex items-baseline gap-3 mb-3">
-          <h2 className="text-2xl font-extrabold text-foreground leading-none">Today's catch</h2>
-          <p className="text-sm text-muted-foreground">Fish in today</p>
-        </div>
+        <h2 className="text-2xl font-extrabold text-foreground leading-none mb-3">Today's catch</h2>
         {/* Two copies side by side, moved left by one copy's width, so the roll never has a gap.
             The animation is defined here so it can't go missing with a stylesheet. */}
         <style>{`

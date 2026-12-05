@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { formatRate } from '@/lib/currency';
 import { useCategories } from '@/hooks/useCategories';
 import { useStorefrontProducts, type StorefrontProduct } from '@/hooks/useProducts';
-import { useServedCommunities } from '@/hooks/useCommunities';
 import { availabilityOf, canAddToCart } from '@/lib/availability';
 import { groupBySize } from '@/lib/size-groups';
 import { useSeafoodStorefront } from '@/lib/seafood-rate';
@@ -116,9 +115,6 @@ function RateBoard() {
 }
 
 export function HomeHero() {
-  const { data: communities } = useServedCommunities();
-  const count = communities?.length || 0;
-
   return (
     <section className="border-b border-border">
       <div className="container mx-auto px-4 py-8 md:py-12 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12 items-start">
@@ -136,11 +132,9 @@ export function HomeHero() {
             >
               Start your order
             </a>
-            {count > 0 && (
-              <a href="#communities" className="text-sm font-medium text-foreground underline underline-offset-4 decoration-border hover:decoration-primary">
-                We deliver to {count} apartment communities
-              </a>
-            )}
+            <p className="text-sm md:text-base text-muted-foreground">
+              The finest cuts and freshest catches, delivered to you
+            </p>
           </div>
         </div>
         <RateBoard />

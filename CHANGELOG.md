@@ -2,6 +2,11 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Home page touch-ups
+
+- Menu: when the links don't all fit, they now start from the left and scroll, so "Home" is no longer cut off; they stay centred when they fit.
+- Home: the line next to Start your order is back to "The finest cuts and freshest catches, delivered to you"; the "Fish in today" note beside Today's catch is removed.
+
 ## 2026-12-05 — Admin takes the storefront's look
 
 - The admin now uses the same look as the storefront: the logo's oxblood on a cool steel-grey page, white panels, Archivo throughout (condensed for headings), and tighter corners without shadows. The sidebar is the rate board's slate with chalk text and the logo in white; the open page is marked with a marigold edge. Figures in every table line up (tabular numbers).

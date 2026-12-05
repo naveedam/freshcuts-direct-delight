@@ -44,7 +44,7 @@ export function Header() {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex min-w-0 flex-1 items-center justify-center gap-4 xl:gap-6 overflow-x-auto px-4 py-2 [scrollbar-width:none]">
+          <nav className="hidden md:flex min-w-0 flex-1 items-center justify-start gap-4 xl:gap-6 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&>:first-child]:ml-auto [&>:last-child]:mr-auto">
             <Link to="/" className={NAV_LINK}>
               Home
             </Link>
