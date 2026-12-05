@@ -73,7 +73,18 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
     return { value: d.toISOString().slice(0, 7), label: d.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) };
   }), [today]);
 
-  const subCategories = CATEGORIES.find(c => c.value === category)?.subCategories || [];
+  // Delivery's sub categories are the people and services who deliver: delivery partners and the
+  // delivery services under Expenses > Payees, so anyone added there shows up here too.
+  const subCategories = useMemo(() => {
+    if (category !== 'Delivery') return CATEGORIES.find(c => c.value === category)?.subCategories || [];
+    const names = payeeList
+      .filter((p) => p.is_active && (p.table === 'delivery_partners' || p.default_category === 'Delivery'))
+      .sort((a, b) => (a.table === b.table ? a.name.localeCompare(b.name) : a.table === 'delivery_partners' ? -1 : 1))
+      .map((p) => p.name);
+    const seen = new Set<string>();
+    const list = names.filter((n) => { const k = n.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    return [...list, 'Other'];
+  }, [category, payeeList]);
 
   const { data: expenses, isLoading } = useQuery({
     queryKey: ['expenses', filterMonth],
@@ -233,7 +244,15 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
               </div>
               <div>
                 <p className="text-xs text-muted-foreground mb-1">Sub Category</p>
-                <Select value={subCategory} onValueChange={setSubCategory} disabled={!category}>
+                <Select
+                  value={subCategory}
+                  onValueChange={(v) => {
+                    // For Delivery the sub category is who was paid: fill in the Payee too.
+                    if (category === 'Delivery' && v !== 'Other' && (!payee.trim() || payee === subCategory)) setPayee(v);
+                    setSubCategory(v);
+                  }}
+                  disabled={!category}
+                >
                   <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
                   <SelectContent>
                     {subCategories.map((s: string) => <SelectItem key={s} value={s}>{s}</SelectItem>)}

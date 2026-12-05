@@ -2,6 +2,10 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Delivery sub categories follow the Payees list
+
+- On the expense form, Delivery's Sub Category list was fixed (Aslam, Rapido, Porter, Uber Courier, Uncle Delivery). It now lists the active delivery partners, then the delivery services, from Expenses > Payees, plus Other, so anyone added there appears straight away. Picking one also fills in the Payee.
+
 ## 2026-12-05 — Expenses: Payees with payment QR codes
 
 - New **Payees** tab under Expenses: suppliers and services you pay through Expenses (labels, boxes, printing, ...) and delivery partners, kept apart from the stock vendors. Add or edit them there, with phone and notes; each has a QR button to keep their payment QR image and UPI ID (and, on a phone, pay straight from the UPI app). Each shows what has been paid to them this month and in total, and when last paid.

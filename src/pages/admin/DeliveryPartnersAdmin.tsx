@@ -87,7 +87,7 @@ export default function DeliveryPartnersAdmin({ embedded = false }: { embedded?:
   const balanceOf = (id: string): Balance =>
     balances.find((b) => b.partner_id === id) || { partner_id: id, advance_balance: 0, amount_due: 0, settled_up_to: null };
 
-  const refresh = () => ['delivery-partners', 'partner-balances', 'partner-ledger']
+  const refresh = () => ['delivery-partners', 'partner-balances', 'partner-ledger', 'expense-payee-names', 'expense-payees']
     .forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
   const [newName, setNewName] = useState('');
