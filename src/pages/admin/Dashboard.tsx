@@ -81,7 +81,7 @@ export default function AdminDashboard() {
     queryKey: ['admin', 'dashboard-items'],
     queryFn: async () => {
       return await fetchAllRows<any>(() =>
-        supabase.from('order_items').select('order_id, product_name, quantity, total_price, product_id')
+        supabase.from('order_items').select('id, order_id, product_name, quantity, total_price, product_id, vendor_id')
       );
     }
   });
@@ -247,11 +247,39 @@ export default function AdminDashboard() {
       .slice(0, 8);
   }, [orders, today]);
 
-  // Vendor procurement summary (pending orders)
+  // Order lines of open orders (pending / processing) that are already on a vendor purchase order:
+  // those are bought, so they're left out of "Procurement required".
+  const openItemIds = useMemo(() => {
+    if (!orders || !orderItems) return [] as string[];
+    const open = new Set(orders.filter(o => o.status === 'pending' || o.status === 'processing').map(o => o.id));
+    return orderItems.filter(i => open.has(i.order_id) && Number(i.quantity) > 0).map(i => i.id as string);
+  }, [orders, orderItems]);
+  const { data: itemsOnPO } = useQuery({
+    queryKey: ['admin', 'dashboard-items-on-po', openItemIds],
+    enabled: openItemIds.length > 0,
+    queryFn: async () => {
+      const onPO = new Set<string>();
+      for (let i = 0; i < openItemIds.length; i += 200) {
+        const { data, error } = await (supabase as any)
+          .from('purchase_order_items')
+          .select('order_item_id, quantity, purchase_orders!inner(status)')
+          .in('order_item_id', openItemIds.slice(i, i + 200))
+          .neq('purchase_orders.status', 'cancelled');
+        if (error) throw error;
+        (data || []).forEach((r: any) => { if (r.order_item_id && Number(r.quantity) > 0) onPO.add(r.order_item_id); });
+      }
+      return onPO;
+    },
+  });
+
+  // Vendor procurement summary: what open orders still need bought, by the vendor chosen on each
+  // order line (the product's preferred vendor only when a line has none). Lines already on a
+  // purchase order are left out.
   const vendorProcurement = useMemo(() => {
     if (!orders || !orderItems || !vendorProducts || !vendors || !products) return [];
-    const pendingIds = new Set(orders.filter(o => o.status === 'pending' || o.status === 'processing').map(o => o.id));
-    const pendingItems = orderItems.filter(i => pendingIds.has(i.order_id));
+    if (openItemIds.length > 0 && !itemsOnPO) return [];
+    const open = new Set(openItemIds);
+    const pendingItems = orderItems.filter(i => open.has(i.id) && !itemsOnPO?.has(i.id));
     const preferredVendorMap: Record<string, string> = {};
     vendorProducts.forEach(vp => {
       if (vp.is_preferred_vendor) preferredVendorMap[vp.product_id] = vp.vendor_id;
@@ -263,7 +291,7 @@ export default function AdminDashboard() {
     const productUnitMap = new Map(products.map(p => [p.id, { unit: p.unit, pricing_model: p.pricing_model }]));
     const summary: Record<string, { vendorName: string; items: Record<string, { productName: string; qty: number; unit: string }> }> = {};
     pendingItems.forEach(i => {
-      const vendorId = i.product_id ? preferredVendorMap[i.product_id] : null;
+      const vendorId = i.vendor_id || (i.product_id ? preferredVendorMap[i.product_id] : null);
       if (!vendorId) return;
       const vendorName = vendorMap.get(vendorId) || 'Unknown';
       if (!summary[vendorId]) summary[vendorId] = { vendorName, items: {} };
@@ -276,7 +304,7 @@ export default function AdminDashboard() {
       vendorName: v.vendorName,
       items: Object.values(v.items).sort((a, b) => b.qty - a.qty),
     })).sort((a, b) => b.items.length - a.items.length);
-  }, [orders, orderItems, vendorProducts, vendors, products]);
+  }, [orders, orderItems, vendorProducts, vendors, products, openItemIds, itemsOnPO]);
 
   // Chart data
   const chartData = useMemo(() => {
@@ -485,8 +513,8 @@ export default function AdminDashboard() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <Users className="h-4 w-4" /> Procurement Required
-                <Badge variant="outline" className="ml-1 text-xs">Pending Orders</Badge>
+                <Users className="h-4 w-4" /> Procurement required
+                <Badge variant="outline" className="ml-1 text-xs">Open orders, not yet on a purchase order</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent>

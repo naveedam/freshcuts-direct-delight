@@ -2,6 +2,10 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Dashboard: Procurement required shows only what still needs buying
+
+- Each item is listed under the vendor chosen on its order line (the product's preferred vendor only when a line has none), and lines already on a vendor purchase order are left out. Before, it used the preferred vendor and counted everything on open orders, even items already bought.
+
 ## 2026-12-05 — Home page touch-ups
 
 - Menu: when the links don't all fit, they now start from the left and scroll, so "Home" is no longer cut off; they stay centred when they fit.
