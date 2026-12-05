@@ -20,40 +20,40 @@ export function Footer() {
   const brandName = (c.companyName || 'Fresh Cuts').replace(/[,\s]*daily\s*$/i, '').trim() || 'Fresh Cuts';
 
   return (
-    <footer className="bg-foreground text-primary-foreground">
+    <footer className="bg-board text-chalk">
       <div className="container mx-auto px-4 py-12 md:py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-12">
           {/* Brand */}
           <div className="space-y-4">
             {/* The logo in white on the dark footer. */}
             <img src={logoLight} alt={`${brandName} Daily`} className="h-24 w-auto" />
-            <p className="font-body text-sm text-primary-foreground/70 leading-relaxed">
+            <p className="font-body text-sm text-chalk/75 leading-relaxed">
               {c.tagline}
             </p>
           </div>
 
-          {/* Quick Links */}
+          {/* Shop */}
           <div className="space-y-4">
-            <h4 className="font-heading text-lg font-semibold">Quick Links</h4>
+            <h4 className="sf-display text-lg font-bold text-chalk">Shop</h4>
             <ul className="space-y-2">
               <li>
-                <Link to="/category/lamb" className="font-body text-sm text-primary-foreground/70 hover:text-gold transition-colors">
+                <Link to="/category/lamb" className="font-body text-sm text-chalk/75 hover:text-chalk hover:underline underline-offset-4 transition-colors">
                   Lamb & Mutton
                 </Link>
               </li>
               <li>
-                <Link to="/category/poultry" className="font-body text-sm text-primary-foreground/70 hover:text-gold transition-colors">
+                <Link to="/category/poultry" className="font-body text-sm text-chalk/75 hover:text-chalk hover:underline underline-offset-4 transition-colors">
                   Poultry
                 </Link>
               </li>
               <li>
-                <Link to="/category/seafood" className="font-body text-sm text-primary-foreground/70 hover:text-gold transition-colors">
+                <Link to="/category/seafood" className="font-body text-sm text-chalk/75 hover:text-chalk hover:underline underline-offset-4 transition-colors">
                   Seafood & Fish
                 </Link>
               </li>
               <li>
-                <Link to="/cart" className="font-body text-sm text-primary-foreground/70 hover:text-gold transition-colors">
-                  Shopping Cart
+                <Link to="/cart" className="font-body text-sm text-chalk/75 hover:text-chalk hover:underline underline-offset-4 transition-colors">
+                  Your basket
                 </Link>
               </li>
             </ul>
@@ -61,26 +61,26 @@ export function Footer() {
 
           {/* Contact Info */}
           <div className="space-y-4">
-            <h4 className="font-heading text-lg font-semibold">Contact Us</h4>
+            <h4 className="sf-display text-lg font-bold text-chalk">Talk to us</h4>
             <ul className="space-y-3">
               <li className="flex items-center gap-3">
-                <Phone className="h-4 w-4 text-gold" />
-                <span className="font-body text-sm text-primary-foreground/70">{c.phone}</span>
+                <Phone className="h-4 w-4 text-marigold" />
+                <span className="font-body text-sm text-chalk/75">{c.phone}</span>
               </li>
               <li className="flex items-center gap-3">
-                <Mail className="h-4 w-4 text-gold" />
-                <span className="font-body text-sm text-primary-foreground/70">{c.email}</span>
+                <Mail className="h-4 w-4 text-marigold" />
+                <span className="font-body text-sm text-chalk/75">{c.email}</span>
               </li>
             </ul>
           </div>
 
           {/* Hours */}
           <div className="space-y-4">
-            <h4 className="font-heading text-lg font-semibold">Delivery Hours</h4>
+            <h4 className="sf-display text-lg font-bold text-chalk">Delivery hours</h4>
             <ul className="space-y-3">
               <li className="flex items-center gap-3">
-                <Clock className="h-4 w-4 text-gold" />
-                <div className="font-body text-sm text-primary-foreground/70">
+                <Clock className="h-4 w-4 text-marigold" />
+                <div className="font-body text-sm text-chalk/75">
                   <p>{c.workingHours}</p>
                 </div>
               </li>
@@ -88,17 +88,17 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="border-t border-primary-foreground/10 mt-12 pt-8">
+        <div className="border-t border-chalk/15 mt-12 pt-8">
           <div className="flex flex-col md:flex-row justify-between items-center gap-4">
-            <p className="font-body text-sm text-primary-foreground/50">
+            <p className="font-body text-sm text-chalk/55">
               © {istParts().year} {brandName} Daily. All rights reserved.
             </p>
             <div className="flex gap-6">
-              <Link to="#" className="font-body text-xs text-primary-foreground/50 hover:text-gold transition-colors">
-                Privacy Policy
+              <Link to="#" className="font-body text-xs text-chalk/55 hover:text-chalk hover:underline underline-offset-4 transition-colors">
+                Privacy policy
               </Link>
-              <Link to="#" className="font-body text-xs text-primary-foreground/50 hover:text-gold transition-colors">
-                Terms of Service
+              <Link to="#" className="font-body text-xs text-chalk/55 hover:text-chalk hover:underline underline-offset-4 transition-colors">
+                Terms of service
               </Link>
             </div>
           </div>

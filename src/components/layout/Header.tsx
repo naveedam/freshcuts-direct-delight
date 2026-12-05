@@ -15,12 +15,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 
-// Plain, readable menu links on one line each, with a gold underline that draws in on hover.
+// Plain menu links on one line each; the current hover gets an oxblood underline.
 const NAV_LINK =
-  "relative whitespace-nowrap font-body text-[13px] xl:text-sm font-medium text-foreground hover:text-primary transition-colors " +
-  "after:absolute after:left-0 after:-bottom-1 after:h-[2px] after:w-full after:origin-left after:scale-x-0 after:bg-gold " +
-  "after:transition-transform after:duration-300 hover:after:scale-x-100";
-const MOBILE_LINK = "font-body text-sm font-medium text-foreground hover:text-primary transition-colors";
+  "whitespace-nowrap text-sm font-semibold text-foreground hover:text-primary underline-offset-[6px] decoration-2 " +
+  "decoration-primary hover:underline focus-visible:outline-none focus-visible:underline";
+const MOBILE_LINK = "text-base font-semibold text-foreground hover:text-primary";
 
 export function Header() {
   const { totalItems } = useCart();
@@ -31,7 +30,7 @@ export function Header() {
   const navCategories = categories || [];
 
   return (
-    <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-md border-b border-border shadow-card">
+    <header className="sticky top-0 z-50 bg-card border-b border-border">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16 md:h-20">
           {/* Logo */}
@@ -40,7 +39,7 @@ export function Header() {
             <img
               src={logo}
               alt="Fresh Cuts Daily"
-              className="h-14 md:h-[4.5rem] w-auto transition-transform duration-200 group-hover:scale-105"
+              className="h-14 md:h-[4.5rem] w-auto"
             />
           </Link>
 
@@ -71,10 +70,10 @@ export function Header() {
           {/* Actions */}
           <div className="flex items-center gap-2 md:gap-4">
             <Link to="/cart">
-              <Button variant="ghost" size="icon" className="relative">
+              <Button variant="ghost" size="icon" className="relative" aria-label={totalItems > 0 ? `Basket, ${totalItems} items` : 'Basket'}>
                 <ShoppingCart className="h-5 w-5" />
                 {totalItems > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-[11px] font-bold rounded-full min-w-5 h-5 px-1 flex items-center justify-center tabular-nums">
                     {totalItems}
                   </span>
                 )}
@@ -103,13 +102,13 @@ export function Header() {
                   <DropdownMenuItem asChild>
                     <Link to="/account/orders" className="cursor-pointer">
                       <Package className="h-4 w-4 mr-2" />
-                      Order History
+                      Order history
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link to="/account/profile" className="cursor-pointer">
                       <Settings className="h-4 w-4 mr-2" />
-                      Profile Settings
+                      Profile settings
                     </Link>
                   </DropdownMenuItem>
                   {isAdmin && (
@@ -118,7 +117,7 @@ export function Header() {
                       <DropdownMenuItem asChild>
                         <Link to="/admin" className="cursor-pointer text-primary">
                           <Shield className="h-4 w-4 mr-2" />
-                          Admin Panel
+                          Admin panel
                         </Link>
                       </DropdownMenuItem>
                     </>
@@ -126,7 +125,7 @@ export function Header() {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={signOut} className="cursor-pointer text-destructive">
                     <LogOut className="h-4 w-4 mr-2" />
-                    Sign Out
+                    Sign out
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -134,7 +133,7 @@ export function Header() {
               <Link to="/auth" className="hidden md:block">
                 <Button variant="outline" size="sm" className="gap-2">
                   <User className="h-4 w-4" />
-                  Sign In
+                  Sign in
                 </Button>
               </Link>
             )}
@@ -143,6 +142,8 @@ export function Header() {
               variant="ghost"
               size="icon"
               className="md:hidden"
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -186,20 +187,20 @@ export function Header() {
                       <Link to="/account/orders" onClick={() => setMobileMenuOpen(false)}>
                         <Button variant="ghost" size="sm" className="w-full justify-start gap-2">
                           <Package className="h-4 w-4" />
-                          Order History
+                          Order history
                         </Button>
                       </Link>
                       <Link to="/account/profile" onClick={() => setMobileMenuOpen(false)}>
                         <Button variant="ghost" size="sm" className="w-full justify-start gap-2">
                           <Settings className="h-4 w-4" />
-                          Profile Settings
+                          Profile settings
                         </Button>
                       </Link>
                       {isAdmin && (
                         <Link to="/admin" onClick={() => setMobileMenuOpen(false)}>
                           <Button variant="ghost" size="sm" className="w-full justify-start gap-2 text-primary">
                             <Shield className="h-4 w-4" />
-                            Admin Panel
+                            Admin panel
                           </Button>
                         </Link>
                       )}
@@ -213,7 +214,7 @@ export function Header() {
                         }}
                       >
                         <LogOut className="h-4 w-4" />
-                        Sign Out
+                        Sign out
                       </Button>
                     </div>
                   </div>
@@ -225,7 +226,7 @@ export function Header() {
                 >
                   <Button variant="outline" size="sm" className="gap-2 w-full">
                     <User className="h-4 w-4" />
-                    Sign In
+                    Sign in
                   </Button>
                 </Link>
               )}

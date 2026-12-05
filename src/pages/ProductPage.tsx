@@ -29,7 +29,7 @@ const ProductPage = () => {
         <div className="container mx-auto px-4 py-8 md:py-12">
           <Skeleton className="h-4 w-48 mb-8" />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 md:gap-12">
-            <Skeleton className="aspect-square rounded-2xl" />
+            <Skeleton className="aspect-square rounded-md" />
             <div className="space-y-4">
               <Skeleton className="h-6 w-32" />
               <Skeleton className="h-10 w-3/4" />
@@ -99,7 +99,7 @@ const ProductPage = () => {
         {/* Product Details */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 md:gap-12 mb-16">
           {/* Image */}
-          <div className="aspect-square rounded-2xl bg-muted overflow-hidden">
+          <div className="aspect-square rounded-md bg-muted overflow-hidden">
             {product.image ? (
               <img 
                 src={product.image} 
@@ -121,7 +121,7 @@ const ProductPage = () => {
           <div className="flex flex-col justify-center">
             {/* Category & Featured Badge */}
             <div className="flex items-center gap-3 mb-4">
-              <span className="font-body text-sm text-muted-foreground uppercase tracking-wider">
+              <span className="text-sm text-muted-foreground">
                 {product.subCategory || product.category}
               </span>
               {product.featured && (
@@ -132,7 +132,7 @@ const ProductPage = () => {
             </div>
 
             {/* Name */}
-            <h1 className="font-heading text-3xl md:text-4xl font-bold text-foreground mb-4">
+            <h1 className="text-4xl md:text-6xl font-extrabold leading-[0.95] text-foreground mb-4">
               {sizes.length ? splitSize(product.name)!.base : product.name}
             </h1>
 
@@ -174,7 +174,7 @@ const ProductPage = () => {
             ) : (
               <div className="mb-6">
                 <div className="flex items-baseline gap-2">
-                  <span className="font-heading text-3xl font-bold text-primary">
+                  <span className="sf-display sf-num text-4xl font-extrabold text-primary">
                     ₹{product.price.toFixed(0)}
                   </span>
                   <span className="font-body text-muted-foreground">

@@ -6,6 +6,7 @@ import { useSeafoodStorefront } from '@/lib/seafood-rate';
 import { SeafoodPriceNote } from '@/components/products/SeafoodPriceNote';
 import { Fish } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { formatRate } from '@/lib/currency';
 
 export function TodaysCatchStrip() {
   const seafood = useSeafoodStorefront();
@@ -54,11 +55,11 @@ export function TodaysCatchStrip() {
   const seconds = Math.max(15, (lapPx * repeat) / 40); // about 40 pixels a second
 
   return (
-    <div className="bg-blue-50 border-y border-blue-100 py-4">
+    <div className="bg-card border-b border-border py-5">
       <div className="container mx-auto px-4">
-        <div className="flex items-center gap-2 mb-3">
-          <Fish className="h-5 w-5 text-blue-700" />
-          <h2 className="font-heading text-xl font-semibold text-blue-950">Today's Catch</h2>
+        <div className="flex items-baseline gap-3 mb-3">
+          <h2 className="text-2xl font-extrabold text-foreground leading-none">Today's catch</h2>
+          <p className="text-sm text-muted-foreground">Fish in today</p>
         </div>
         {/* Two copies side by side, moved left by one copy's width, so the roll never has a gap.
             The animation is defined here so it can't go missing with a stylesheet. */}
@@ -68,6 +69,10 @@ export function TodaysCatchStrip() {
           .fc-catch-wrap:hover .fc-catch-track,
           .fc-catch-wrap:active .fc-catch-track,
           .fc-catch-wrap:focus-within .fc-catch-track { animation-play-state: paused; }
+          @media (prefers-reduced-motion: reduce) {
+            .fc-catch-wrap { overflow-x: auto; }
+            .fc-catch-track { animation: none; }
+          }
         `}</style>
         <div ref={wrapRef} className="fc-catch-wrap overflow-hidden pb-1">
           <div className="fc-catch-track flex w-max" style={{ ['--catch-duration' as any]: `${seconds}s` }}>
@@ -81,24 +86,24 @@ export function TodaysCatchStrip() {
                       key={`${copy}-${item.id}`}
                       to={`/product/${product.id}`}
                       tabIndex={copy > 0 ? -1 : undefined}
-                      className="shrink-0 flex items-center gap-3 bg-white rounded-xl border border-blue-100 p-2 pr-5 shadow-sm hover:shadow-md transition-shadow w-[250px] md:w-[280px]"
+                      className="shrink-0 flex items-center gap-3 bg-background rounded-md border border-border p-2 pr-4 hover:border-foreground/30 transition-colors w-[250px] md:w-[280px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <div className="shrink-0 w-16 h-16 md:w-20 md:h-20 rounded-lg overflow-hidden bg-blue-50 flex items-center justify-center">
+                      <div className="shrink-0 w-16 h-16 md:w-20 md:h-20 rounded-sm overflow-hidden bg-muted flex items-center justify-center">
                         {product.image_url ? (
                           <img src={product.image_url} alt="" decoding="async" width={80} height={80} className="w-full h-full object-cover" />
                         ) : (
-                          <Fish className="h-8 w-8 text-blue-300" />
+                          <Fish className="h-8 w-8 text-muted-foreground/40" />
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="font-heading text-base font-semibold text-blue-950 leading-snug line-clamp-2">{product.name}</p>
+                        <p className="text-base font-semibold text-foreground leading-snug line-clamp-2">{product.name}</p>
                         {item.note && (
-                          <p className="font-body text-xs italic text-muted-foreground truncate">{item.note}</p>
+                          <p className="text-xs text-muted-foreground truncate">{item.note}</p>
                         )}
                         {seafood.visible ? (
-                          <p className="mt-1 font-heading text-base font-bold text-primary">
-                            ₹{product.price}
-                            <span className="font-body text-xs font-normal text-muted-foreground"> / {product.unit}</span>
+                          <p className="mt-1 sf-display sf-num text-lg font-extrabold leading-none text-primary">
+                            {formatRate(Number(product.price))}
+                            <span className="font-body text-xs font-normal text-muted-foreground"> per {product.unit}</span>
                           </p>
                         ) : (
                           <SeafoodPriceNote message={seafood.message} className="mt-1" />

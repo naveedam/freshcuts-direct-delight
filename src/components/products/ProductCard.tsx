@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Product } from '@/types/product';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/context/CartContext';
-import { ShoppingCart, Plus, Check } from 'lucide-react';
+import { Plus, Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { formatRate } from '@/lib/currency';
 import { getPriceUnitLabel } from '@/lib/weight-utils';
 import { availabilityOf, canAddToCart, AVAILABILITY_LABEL } from '@/lib/availability';
 import { useSeafoodStorefront } from '@/lib/seafood-rate';
@@ -42,10 +43,16 @@ export function ProductCard({ product: single, group, eager = false }: ProductCa
   const pickedInCart = inCartIds.has(product.id);
   const description = product.description || variants.map((v) => v.product.description).find(Boolean);
 
+  const weighed = (product.pricingModel || 'weight_based') === 'weight_based';
+  const orderable = canAddToCart(availability);
+  const sizeLabel = sized ? `${variants.find((v) => v.product.id === product.id)?.size}: ` : '';
+
   return (
-    <div className="group flex h-full flex-col bg-card rounded-xl border border-border shadow-card overflow-hidden card-hover">
-      {/* Image Container */}
-      <Link to={`/product/${product.id}`} className="block relative aspect-square overflow-hidden bg-muted">
+    <article className="group flex h-full flex-col bg-card rounded-md border border-border overflow-hidden transition-colors hover:border-foreground/30">
+      <Link
+        to={`/product/${product.id}`}
+        className="block relative aspect-square overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
         {image ? (
           <img
             src={image}
@@ -53,76 +60,39 @@ export function ProductCard({ product: single, group, eager = false }: ProductCa
             loading={eager ? 'eager' : 'lazy'}
             decoding="async"
             fetchPriority={eager ? 'high' : 'auto'}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+            className={`w-full h-full object-cover ${orderable ? '' : 'grayscale opacity-60'}`}
           />
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-6xl">
-            {product.category === 'lamb' && '🥩'}
-            {product.category === 'poultry' && '🍗'}
-            {product.category === 'seafood' && '🐟'}
+          <div className="absolute inset-0 flex items-end p-3">
+            <span className="sf-display text-2xl font-extrabold leading-none text-foreground/15">{name}</span>
           </div>
         )}
 
-        {/* Featured Badge */}
-        {product.featured && (
-          <span className="absolute top-3 left-3 bg-gold text-accent-foreground text-xs font-semibold px-3 py-1 rounded-full font-body">
-            Featured
+        {(availability === 'out' || availability === 'unavailable') && (
+          <span className="absolute left-0 bottom-3 bg-foreground text-background text-xs font-semibold px-2.5 py-1">
+            {sizeLabel}{AVAILABILITY_LABEL[availability]}
           </span>
         )}
-
-        {/* Out of stock / not orderable label (pre-order items stay clear, with a tag) */}
-        {(availability === 'out' || availability === 'unavailable') && (
-          <div className="absolute inset-0 bg-foreground/50 flex items-center justify-center">
-            <span className="bg-card text-foreground font-body font-semibold px-4 py-2 rounded-lg">
-              {sized ? `${variants.find((v) => v.product.id === product.id)?.size}: ` : ''}
-              {AVAILABILITY_LABEL[availability]}
-            </span>
-          </div>
-        )}
         {availability === 'preorder' && (
-          <span className="absolute top-3 right-3 rounded-full bg-gold px-2 py-0.5 text-xs font-semibold text-foreground">
+          <span className="absolute left-0 bottom-3 bg-marigold text-foreground text-xs font-semibold px-2.5 py-1">
             Pre-order
           </span>
         )}
-
-        {/* Quick Add Button - Shows on Hover */}
-        <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-foreground/80 to-transparent translate-y-full group-hover:translate-y-0 transition-transform duration-300">
-          <Button
-            variant="gold"
-            size="sm"
-            className="w-full"
-            onClick={(e) => {
-              e.preventDefault();
-              addToCart(product);
-            }}
-            disabled={!canAddToCart(availability)}
-          >
-            <Plus className="h-4 w-4" />
-            {availability === 'preorder' ? 'Reserve yours' : 'Add to basket'}
-          </Button>
-        </div>
       </Link>
 
-      {/* Content */}
-      <div className="flex flex-1 flex-col p-4">
-        {/* Category Tag */}
-        <span className="inline-block font-body text-xs text-muted-foreground uppercase tracking-wider mb-2">
-          {product.subCategory || product.category}
-        </span>
-
-        {/* Name */}
-        <Link to={`/product/${product.id}`}>
-          <h3 className="font-heading text-lg font-semibold text-foreground mb-2 group-hover:text-primary transition-colors line-clamp-1">
+      <div className="flex flex-1 flex-col px-3 pt-3 pb-3 md:px-4">
+        <Link to={`/product/${product.id}`} className="focus-visible:outline-none focus-visible:underline">
+          <h3 className="text-lg md:text-xl font-bold leading-tight text-foreground line-clamp-2 group-hover:text-primary">
             {name}
           </h3>
         </Link>
 
         {/* Sizes: each is its own product, so several can go into one order. */}
         {sized && (
-          <div className="mb-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label={`${name} size`}>
+          <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label={`${name} size`}>
             {variants.map((v) => {
               const on = v.product.id === product.id;
-              const orderable = canAddToCart(availabilityOf(v.product));
+              const vOrderable = canAddToCart(availabilityOf(v.product));
               const inCart = inCartIds.has(v.product.id);
               return (
                 <button
@@ -132,11 +102,11 @@ export function ProductCard({ product: single, group, eager = false }: ProductCa
                   aria-checked={on}
                   onClick={() => setPickedId(v.product.id)}
                   title={inCart ? `${v.size} is in your basket` : undefined}
-                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded-sm border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     on
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-background text-foreground hover:border-primary'
-                  } ${orderable ? '' : 'opacity-50 line-through'}`}
+                      ? 'border-foreground bg-foreground text-background'
+                      : 'border-input bg-card text-foreground hover:border-foreground'
+                  } ${vOrderable ? '' : 'opacity-50 line-through'}`}
                 >
                   {inCart && <Check className="h-3 w-3" />}
                   {v.size}
@@ -146,48 +116,39 @@ export function ProductCard({ product: single, group, eager = false }: ProductCa
           </div>
         )}
 
-        {/* Description */}
-        <p className="font-body text-sm text-muted-foreground mb-4 line-clamp-2">
-          {description}
-        </p>
+        {description && (
+          <p className="mt-2 text-sm leading-snug text-muted-foreground line-clamp-2">{description}</p>
+        )}
 
-        {/* Price and Action */}
-        <div className="mt-auto flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            {priceHidden ? (
-              <SeafoodPriceNote message={seafood.message} className="text-sm" />
-            ) : (
-              <>
-                <span className="font-heading text-xl font-bold text-primary">
-                  ₹{product.price.toFixed(0)}
-                </span>
-                <span className="font-body text-sm text-muted-foreground ml-1">
-                  {getPriceUnitLabel(product.pricingModel || 'weight_based')}
-                </span>
-              </>
-            )}
-            {(product.pricingModel || 'weight_based') === 'weight_based' && (
-              <p className="font-body text-xs text-muted-foreground mt-1">
-                Order in 500g steps
-              </p>
-            )}
-            {sized && pickedInCart && (
-              <p className="font-body text-xs font-medium text-green-700 mt-1">In your basket</p>
-            )}
-          </div>
+        <div className="mt-auto pt-3">
+          {priceHidden ? (
+            <SeafoodPriceNote message={seafood.message} className="text-sm" />
+          ) : (
+            <p className="flex items-baseline gap-1.5">
+              <span className="sf-display sf-num text-2xl md:text-[1.7rem] font-extrabold leading-none text-primary">
+                {formatRate(product.price)}
+              </span>
+              <span className="text-sm text-muted-foreground">{getPriceUnitLabel(product.pricingModel || 'weight_based')}</span>
+            </p>
+          )}
+          {weighed && <p className="mt-1 text-xs text-muted-foreground">Sold in 500 g steps</p>}
 
           <Button
-            variant="default"
-            size="icon"
-            className="shrink-0"
+            variant={pickedInCart ? 'outline' : 'default'}
+            className="mt-3 w-full h-10 font-semibold"
             onClick={() => addToCart(product)}
-            disabled={!canAddToCart(availability)}
-            aria-label={`Add ${product.name} to cart`}
+            disabled={!orderable}
+            aria-label={`Add ${product.name} to basket`}
           >
-            <ShoppingCart className="h-4 w-4" />
+            {pickedInCart ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {!orderable
+              ? AVAILABILITY_LABEL[availability]
+              : availability === 'preorder'
+                ? 'Reserve yours'
+                : pickedInCart ? 'Add more' : 'Add to basket'}
           </Button>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

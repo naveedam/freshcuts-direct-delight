@@ -2,6 +2,13 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Storefront: a look of its own
+
+- New storefront look built around how the shop works. The home page opens with **Today's rates**: a slate rate board, like the one outside a meat shop, listing each fresh section's per-kg rates for the day (exact, never rounded), each linking to its item. Next to it: what the shop is and how weighing works.
+- One brand colour, the logo's oxblood, on a cool steel-grey page; slate and chalk for the rate board and footer; Archivo (condensed for headings and prices, like shop signage) replaces Playfair and Source Sans on the storefront. The admin keeps its look.
+- Product tiles: plain white with the price set large, "Sold in 500 g steps", and a full-width Add to basket button that shows when an item is already in the basket; sizes as compact buttons; out-of-stock items greyed with a label. No hover lift, zoom or reveal.
+- Category pages, Today's catch, Google reviews (as quotes) and Where we deliver (a searchable list of apartments) restyled to match; sentence case throughout; the moving Today's catch strip stops for visitors who prefer reduced motion.
+
 ## 2026-12-05 — Vendor lists follow the category links
 
 - On New Order, Edit Order and the invoice, a product whose category has linked vendors (Vendors > Edit > Supplies) now offers only those vendors, e.g. Poultry: Bismillah and M N Broilers. Older per-product links (Vendors > Products) no longer add other vendors; they're used only for products whose category has no linked vendors. A line's current vendor still stays in its list.

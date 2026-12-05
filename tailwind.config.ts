@@ -70,11 +70,14 @@ export default {
           light: "hsl(var(--gold-light))",
         },
         charcoal: "hsl(var(--charcoal))",
+        board: "hsl(var(--board))",
+        chalk: "hsl(var(--chalk))",
+        marigold: "hsl(var(--marigold))",
         "warm-gray": "hsl(var(--warm-gray))",
       },
       fontFamily: {
-        heading: ["'Playfair Display'", "serif"],
-        body: ["'Source Sans 3'", "sans-serif"],
+        heading: ["var(--font-heading)"],
+        body: ["var(--font-body)"],
       },
       borderRadius: {
         lg: "var(--radius)",

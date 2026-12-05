@@ -57,26 +57,27 @@ export function ProductBrowser() {
   }, [q, query, active, products, cats, freshCats, byCategory]);
 
   return (
-    <section id="menu" className="bg-background">
-      {/* Search stays in place just under the home title bar (its height comes from CompactHero). */}
+    <section id="menu" className="bg-background scroll-mt-16 md:scroll-mt-20">
+      {/* Search stays in place just under the site menu while the products scroll. */}
       <div className="home-search-sticky sticky z-30 bg-background/95 backdrop-blur border-b border-border">
-        <div className="container mx-auto px-4 py-3 space-y-3">
-          <div className="relative">
+        <div className="container mx-auto px-4 py-3">
+          <div className="relative max-w-2xl">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search chicken, mutton, prawns..."
-              className="pl-9"
+              aria-label="Search the menu"
+              className="pl-9 h-11 bg-card text-base"
             />
           </div>
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-6 space-y-8">
+      <div className="container mx-auto px-4 py-8 space-y-12">
         {isLoading ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-            {[...Array(8)].map((_, i) => <Skeleton key={i} className="aspect-[3/4] rounded-xl" />)}
+            {[...Array(8)].map((_, i) => <Skeleton key={i} className="aspect-[3/4] rounded-md" />)}
           </div>
         ) : sections.length === 0 ? (
           <p className="text-center text-muted-foreground py-10">
@@ -86,9 +87,14 @@ export function ProductBrowser() {
           sections.map((s, si) => (
             <div key={s.id}>
               {s.title && (
-                <h2 className="font-heading text-2xl font-bold text-foreground mb-4">{s.title}</h2>
+                <div className="flex items-baseline gap-3 mb-5 border-b-2 border-foreground pb-2">
+                  <h2 className="text-3xl md:text-4xl font-extrabold text-foreground leading-none">{s.title}</h2>
+                  {s.id !== 'search' && (
+                    <span className="text-sm text-muted-foreground">{groupBySize<StorefrontProduct>(s.list).length} items</span>
+                  )}
+                </div>
               )}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-8 md:gap-x-6">
                 {groupBySize<StorefrontProduct>(s.list).map((g, gi) => (
                   <ProductCard
                     key={g.variants.map((v) => v.product.id).join('|')}
