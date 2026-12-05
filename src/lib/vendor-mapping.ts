@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
-// Which vendors to offer for a product: those linked to the product's category (Vendors > Edit >
-// Supplies) together with any linked to this exact product (Vendors > Products, with their rates).
-// If neither has any, every vendor, so entry is never blocked.
+// Which vendors to offer for a product:
+// 1. if any vendor is linked to the product's category (Vendors > Edit > Supplies), only those;
+// 2. otherwise those linked to this exact product (Vendors > Products);
+// 3. otherwise every vendor, so entry is never blocked.
 // The line's current vendor is always kept in the list, so existing lines still show it.
 
 export type CategoryLite = { id: string; name: string };
@@ -47,9 +48,13 @@ export function vendorsForProduct<V extends { id: string; category_ids?: string[
     return cur ? [...list, cur] : list;
   };
 
-  const linked = new Set((opts.vendorProducts || []).filter((vp) => vp.product_id === opts.productId).map((vp) => vp.vendor_id));
   const catId = productCategoryId(opts.product, opts.categories);
-  const list = all.filter((v) => linked.has(v.id) || (!!catId && (v.category_ids || []).includes(catId)));
-  if (list.length) return keepCurrent(list);
+  if (catId) {
+    const byCategory = all.filter((v) => (v.category_ids || []).includes(catId));
+    if (byCategory.length) return keepCurrent(byCategory);
+  }
+  const linked = new Set((opts.vendorProducts || []).filter((vp) => vp.product_id === opts.productId).map((vp) => vp.vendor_id));
+  const byProduct = all.filter((v) => linked.has(v.id));
+  if (byProduct.length) return keepCurrent(byProduct);
   return all;
 }

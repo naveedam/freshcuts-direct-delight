@@ -2,6 +2,10 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Vendor lists follow the category links
+
+- On New Order, Edit Order and the invoice, a product whose category has linked vendors (Vendors > Edit > Supplies) now offers only those vendors, e.g. Poultry: Bismillah and M N Broilers. Older per-product links (Vendors > Products) no longer add other vendors; they're used only for products whose category has no linked vendors. A line's current vendor still stays in its list.
+
 ## 2026-12-05 — See at a glance who can be paid by QR
 
 - Vendors list and Payees tab: a green **QR** tag beside the name when a payment QR is saved (a lighter **UPI** tag when only a UPI ID is). The QR button reads **Pay** (green) when there is one and **Add QR** (outlined) when not. Each list shows "QR or UPI saved for 6 of 9", with **Show the missing** to list only those still to be added. Tags update as soon as a QR is uploaded.
