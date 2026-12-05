@@ -2,6 +2,11 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Sharp vendor statement PDFs
+
+- The statement PDF is now a real PDF instead of a picture of the page: text is crisp, can be selected and searched, and the file is much smaller. Rows never split across pages, the column headings repeat on every page, the totals and ledger stay together, and every page shows "Page x of y". Fira Sans (Latin and the rupee sign only, about 16 KB each, in public/fonts) is embedded so ₹ prints correctly.
+- Columns: Date, Apartment, Flat, Item, Quantity (kg or pcs), Vendor rate, Amount, Invoice, Purchase order, Status (unpaid statuses in oxblood); a Vendor column when several vendors are on one statement.
+
 ## 2026-12-05 — Dashboard: Procurement required shows only what still needs buying
 
 - Each item is listed under the vendor chosen on its order line (the product's preferred vendor only when a line has none), and lines already on a vendor purchase order are left out. Before, it used the preferred vendor and counted everything on open orders, even items already bought.

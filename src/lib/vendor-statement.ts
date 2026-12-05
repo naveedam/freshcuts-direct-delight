@@ -416,56 +416,202 @@ export async function downloadStatementExcel(st: VendorStatement, vendorLabel: s
   URL.revokeObjectURL(url);
 }
 
+
 // ---------- PDF ----------
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+// A real PDF (sharp text, selectable and searchable), not a picture of the page: rows never split
+// across pages, the column headings repeat on every page, and the totals stay together.
+// Fira Sans is embedded (public/fonts, Latin + ₹ only, about 16 KB each) because the PDF's built-in
+// fonts have no rupee sign.
+
+const PDF_FONTS = [
+  { file: '/fonts/statement-FiraSans-Regular.ttf', style: 'normal' },
+  { file: '/fonts/statement-FiraSans-SemiBold.ttf', style: 'bold' },
+] as const;
+
+async function fontBase64(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not load the statement font (${res.status})`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
 
 export async function downloadStatementPdf(st: VendorStatement, vendorLabel: string, logoDataUrl?: string) {
-  const multi = new Set(st.lines.map((l) => l.vendorId)).size > 1;
-  const th = (t: string, right = false) => `<th style="text-align:${right ? 'right' : 'left'};padding:5px 6px;border:1px solid #d9cfc4;background:#FAF5EE">${t}</th>`;
-  const td = (t: string, right = false) => `<td style="text-align:${right ? 'right' : 'left'};padding:4px 6px;border:1px solid #e5ddd3">${t}</td>`;
-  const rows = st.lines.map((l) => `<tr>${td(fmtDay(l.date))}${multi ? td(esc(l.vendorName)) : ''}${td(esc(l.apartment))}${td(esc(l.flat))}${td(esc(l.item))}${td(fmtQty(l.qty), true)}${td(String(l.rate), true)}${td(inr(l.amount), true)}${td(esc(l.invoice || ''))}${td(esc(l.po?.number || ''))}${td(STATUS_LABEL[l.status])}</tr>`).join('');
-  const kv = (k: string, v: number, strong = false) => `<tr><td style="padding:3px 8px">${k}</td><td style="padding:3px 8px;text-align:right;${strong ? 'font-weight:700' : ''}">${inr(v)}</td></tr>`;
-  const html = `
-  <div style="font-family:Arial,Helvetica,sans-serif;color:#2b2420;font-size:11px;padding:4px">
-    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #6D281A;padding-bottom:8px;margin-bottom:10px">
-      <div style="display:flex;align-items:center;gap:10px">
-        ${logoDataUrl ? `<img src="${logoDataUrl}" style="height:46px" />` : ''}
-        <div><div style="font-size:18px;font-weight:700;color:#6D281A">Vendor Statement</div>
-        <div style="font-size:13px">${esc(vendorLabel)}</div></div>
-      </div>
-      <div style="text-align:right"><div>Period</div><div style="font-weight:700;font-size:13px">${fmtDay(st.from)} to ${fmtDay(st.to)}</div></div>
-    </div>
-    <table style="border-collapse:collapse;width:100%">
-      <thead><tr>${th('Date')}${multi ? th('Vendor') : ''}${th('Apartment')}${th('Flat No.')}${th('Item')}${th('Quantity', true)}${th('Vendor Rate', true)}${th('Amount', true)}${th('Linked Invoice')}${th('Linked PO')}${th('Status')}</tr></thead>
-      <tbody>${rows || `<tr><td colspan="11" style="padding:10px;text-align:center">No orders in this period</td></tr>`}
-      <tr><td colspan="${multi ? 7 : 6}" style="padding:5px 6px;text-align:right;font-weight:700">Total</td><td style="padding:5px 6px;text-align:right;font-weight:700">${inr(st.totals.statement)}</td><td colspan="3"></td></tr></tbody>
-    </table>
-    <div style="display:flex;gap:24px;margin-top:14px">
-      <table style="border-collapse:collapse;min-width:260px"><tr><td colspan="2" style="font-weight:700;color:#6D281A;padding:3px 8px">For this period</td></tr>
-        ${kv('Payable', st.totals.payable)}${kv('Paid', st.totals.paid)}${kv('Outstanding', st.totals.outstanding, true)}</table>
-      <table style="border-collapse:collapse;min-width:260px"><tr><td colspan="2" style="font-weight:700;color:#6D281A;padding:3px 8px">Vendor ledger</td></tr>
-        ${kv(`POs up to ${fmtDay(st.to)}`, st.ledger.posToDate)}${kv('Paid against them', st.ledger.paidToDate)}${kv(`Owed up to ${fmtDay(st.to)}`, st.ledger.owedToDate, true)}${kv('Owed, all dates', st.ledger.owedAllDates)}</table>
-    </div>
-    ${st.settlements.length ? `<div style="margin-top:12px"><div style="font-weight:700;color:#6D281A;margin-bottom:4px">Payments</div>
-      ${st.settlements.map((s) => `<div>${fmtDay(s.date)} · ${inr(s.amount)} · ${esc(s.method)}${s.reference ? ` · ${esc(s.reference)}` : ''}${s.periodFrom && s.periodTo ? ` · for ${fmtDay(s.periodFrom)} to ${fmtDay(s.periodTo)}` : ''}</div>`).join('')}</div>` : ''}
-    <div style="margin-top:14px;color:#8a7f76;font-size:9px">Quantities and rates are the vendor's, as recorded on each order. Generated ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.</div>
-  </div>`;
-  const holder = document.createElement('div');
-  holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:1100px;background:#fff';
-  holder.innerHTML = html;
-  document.body.appendChild(holder);
+  const { jsPDF } = await import('jspdf');
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+
+  let font = 'helvetica';
   try {
-    const html2pdf = (await import('html2pdf.js')).default;
-    await html2pdf().from(holder.firstElementChild as HTMLElement).set({
-      margin: [8, 8, 8, 8],
-      filename: `${vendorLabel.replace(/[^\w]+/g, '_')}_${st.from}_to_${st.to}.pdf`,
-      image: { type: 'jpeg', quality: 0.95 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
-      pagebreak: { mode: ['css', 'legacy'] },
-    }).save();
-  } finally {
-    holder.remove();
+    const data = await Promise.all(PDF_FONTS.map((f) => fontBase64(f.file)));
+    PDF_FONTS.forEach((f, i) => {
+      const name = f.file.split('/').pop()!;
+      doc.addFileToVFS(name, data[i]);
+      doc.addFont(name, 'Fira', f.style);
+    });
+    font = 'Fira';
+  } catch {
+    /* fall back to Helvetica: amounts then show "Rs" instead of the rupee sign */
   }
+  const rupee = font === 'Fira' ? '₹' : 'Rs ';
+  const money = (n: number) => `${rupee}${Math.round(n).toLocaleString('en-IN')}`;
+  const rate = (n: number) => `${rupee}${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+  // Page and colours
+  const W = 297, H = 210, M = 10, R = W - M, BOTTOM = H - 14;
+  const OX: [number, number, number] = [109, 40, 26];      // the logo's oxblood
+  const INK: [number, number, number] = [28, 35, 33];
+  const MUTED: [number, number, number] = [92, 103, 99];
+  const LINE: [number, number, number] = [211, 218, 214];
+  const ZEBRA: [number, number, number] = [246, 248, 247];
+  const HEAD: [number, number, number] = [237, 240, 238];
+  const set = (size: number, bold = false, color = INK) => {
+    doc.setFont(font, bold ? 'bold' : 'normal');
+    doc.setFontSize(size);
+    doc.setTextColor(...color);
+  };
+  const fit = (text: string, width: number) => {
+    let t = text || '';
+    if (doc.getTextWidth(t) <= width) return t;
+    while (t.length > 1 && doc.getTextWidth(t + '…') > width) t = t.slice(0, -1);
+    return t + '…';
+  };
+
+  // Columns
+  const multi = new Set(st.lines.map((l) => l.vendorId)).size > 1;
+  type Col = { label: string; w: number; right?: boolean; indent?: number; get: (l: StatementLine) => string };
+  const cols: Col[] = [
+    { label: 'Date', w: 19, get: (l) => fmtDay(l.date) },
+    ...(multi ? [{ label: 'Vendor', w: 30, get: (l: StatementLine) => l.vendorName }] : []),
+    { label: 'Apartment', w: multi ? 30 : 44, get: (l) => l.apartment },
+    { label: 'Flat', w: multi ? 18 : 22, get: (l) => l.flat },
+    { label: 'Item', w: multi ? 36 : 48, get: (l) => l.item },
+    { label: 'Quantity', w: 20, right: true, get: (l) => `${fmtQty(l.qty)} ${l.unit === 'pcs' ? 'pcs' : 'kg'}` },
+    { label: 'Vendor rate', w: 20, right: true, get: (l) => rate(l.rate) },
+    { label: 'Amount', w: 22, right: true, get: (l) => money(l.amount) },
+    { label: 'Invoice', w: 28, indent: 3, get: (l) => l.invoice || '' },
+    { label: 'Purchase order', w: 26, get: (l) => l.po?.number || '' },
+    { label: 'Status', w: 0, get: (l) => STATUS_LABEL[l.status] },
+  ];
+  const used = cols.reduce((sum, c) => sum + c.w, 0);
+  cols[cols.length - 1].w = R - M - used;
+  const xs: number[] = [];
+  cols.reduce((x, c) => { xs.push(x); return x + c.w; }, M);
+  const PAD = 1.6, ROW = 6.4;
+  const period = `${fmtDay(st.from)} to ${fmtDay(st.to)}`;
+
+  // Page furniture
+  const firstHeader = () => {
+    let x = M;
+    if (logoDataUrl) {
+      try { doc.addImage(logoDataUrl, 'PNG', M, 9, 25, 16.5); x = M + 29; } catch { /* no logo */ }
+    }
+    set(17, true, OX); doc.text('Vendor statement', x, 16);
+    set(11, false); doc.text(vendorLabel, x, 22.5);
+    set(8.5, false, MUTED); doc.text('Period', R, 14, { align: 'right' });
+    set(11, true); doc.text(period, R, 20, { align: 'right' });
+    doc.setDrawColor(...OX); doc.setLineWidth(0.7); doc.line(M, 28, R, 28);
+    return 33;
+  };
+  const laterHeader = () => {
+    set(9, true, OX); doc.text('Vendor statement', M, 12);
+    set(9, false, MUTED); doc.text(`${vendorLabel}, ${period} (continued)`, M + 30, 12);
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(M, 15, R, 15);
+    return 19;
+  };
+  const tableHead = (y: number) => {
+    doc.setFillColor(...HEAD); doc.rect(M, y, R - M, ROW + 0.6, 'F');
+    set(8, true, MUTED);
+    cols.forEach((c, i) => {
+      const tx = c.right ? xs[i] + c.w - PAD : xs[i] + PAD + (c.indent || 0);
+      doc.text(c.label, tx, y + 4.4, c.right ? { align: 'right' } : undefined);
+    });
+    return y + ROW + 0.6;
+  };
+
+  let y = tableHead(firstHeader());
+  const newPage = (withTable: boolean) => {
+    doc.addPage();
+    const top = laterHeader();
+    return withTable ? tableHead(top) : top;
+  };
+
+  // Rows
+  if (st.lines.length === 0) {
+    set(9, false, MUTED); doc.text('No orders in this period', M + PAD, y + 5); y += ROW + 2;
+  }
+  st.lines.forEach((l, n) => {
+    if (y + ROW > BOTTOM) y = newPage(true);
+    if (n % 2 === 1) { doc.setFillColor(...ZEBRA); doc.rect(M, y, R - M, ROW, 'F'); }
+    cols.forEach((c, i) => {
+      const bold = c.label === 'Amount';
+      set(8.5, bold, c.label === 'Status' && l.status !== 'paid' ? OX : INK);
+      const text = fit(c.get(l), c.w - PAD * 2 - (c.indent || 0));
+      const tx = c.right ? xs[i] + c.w - PAD : xs[i] + PAD + (c.indent || 0);
+      doc.text(text, tx, y + 4.3, c.right ? { align: 'right' } : undefined);
+    });
+    y += ROW;
+  });
+
+  // Total row
+  if (y + ROW + 1 > BOTTOM) y = newPage(true);
+  doc.setDrawColor(...INK); doc.setLineWidth(0.4); doc.line(M, y + 0.3, R, y + 0.3);
+  const amountIdx = cols.findIndex((c) => c.label === 'Amount');
+  set(9.5, true); doc.text('Total', xs[amountIdx] - PAD, y + 5.2, { align: 'right' });
+  doc.text(money(st.totals.statement), xs[amountIdx] + cols[amountIdx].w - PAD, y + 5.2, { align: 'right' });
+  y += ROW + 6;
+
+  // Summary: two blocks side by side, kept together
+  const block = (x: number, top: number, title: string, rows: [string, number, boolean?][]) => {
+    set(10, true, OX); doc.text(title, x, top);
+    let yy = top + 6;
+    rows.forEach(([k, v, strong]) => {
+      if (strong) { doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(x, yy - 4, x + 92, yy - 4); }
+      set(9.5, !!strong, strong ? INK : MUTED); doc.text(k, x, yy);
+      set(9.5, !!strong); doc.text(money(v), x + 92, yy, { align: 'right' });
+      yy += 6;
+    });
+    return yy;
+  };
+  const needed = 6 + 4 * 6 + 4;
+  if (y + needed > BOTTOM) y = newPage(false);
+  const end1 = block(M, y, 'For this period', [
+    ['Payable', st.totals.payable], ['Paid', st.totals.paid], ['Outstanding', st.totals.outstanding, true],
+  ]);
+  const end2 = block(M + 110, y, 'Vendor ledger', [
+    [`Purchase orders up to ${fmtDay(st.to)}`, st.ledger.posToDate],
+    ['Paid against them', st.ledger.paidToDate],
+    [`Owed up to ${fmtDay(st.to)}`, st.ledger.owedToDate, true],
+    ['Owed, all dates', st.ledger.owedAllDates],
+  ]);
+  y = Math.max(end1, end2) + 4;
+
+  // Payments
+  if (st.settlements.length) {
+    if (y + 14 > BOTTOM) y = newPage(false);
+    set(10, true, OX); doc.text('Payments', M, y); y += 6;
+    st.settlements.forEach((p) => {
+      if (y + 6 > BOTTOM) { y = newPage(false); set(10, true, OX); doc.text('Payments (continued)', M, y); y += 6; }
+      set(9.5, true); doc.text(fmtDay(p.date), M, y);
+      doc.text(money(p.amount), M + 44, y, { align: 'right' });
+      set(9.5, false, MUTED);
+      const detail = [p.method?.toUpperCase() === 'UPI' ? 'UPI' : p.method, p.reference,
+        p.periodFrom && p.periodTo ? `for ${fmtDay(p.periodFrom)} to ${fmtDay(p.periodTo)}` : null]
+        .filter(Boolean).join(', ');
+      doc.text(fit(detail, R - M - 52), M + 50, y);
+      y += 6;
+    });
+  }
+
+  // Footer on every page
+  const pages = doc.getNumberOfPages();
+  const generated = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    set(7.5, false, MUTED);
+    doc.text(`Quantities and rates are the vendor's, as recorded on each order. Generated ${generated}.`, M, H - 7);
+    doc.text(`Page ${i} of ${pages}`, R, H - 7, { align: 'right' });
+  }
+
+  doc.save(`${vendorLabel.replace(/[^\w]+/g, '_')}_${st.from}_to_${st.to}.pdf`);
 }
