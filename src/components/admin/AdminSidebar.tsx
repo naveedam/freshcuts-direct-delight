@@ -1,4 +1,4 @@
-import brandLogo from '@/assets/fresh-cuts-daily-logo.svg';
+import brandLogo from '@/assets/fresh-cuts-daily-logo-light.svg';
 import brandIcon from '@/assets/fresh-cuts-daily-icon.svg';
 import { LayoutDashboard, Package, ShoppingCart, FileText, LogOut, Home, Building2, Truck, Receipt, BarChart3, Users, Upload, CalendarDays, Route, Tags, MessageSquare } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
@@ -59,11 +59,11 @@ export function AdminSidebar() {
         <div className={`p-4 ${collapsed ? 'px-2' : ''}`}>
           <Link to="/admin" className="flex items-center gap-2" aria-label="Fresh Cuts Daily admin">
             {collapsed ? (
-              <img src={brandIcon} alt="Fresh Cuts Daily" className="h-9 w-9" />
+              <img src={brandIcon} alt="Fresh Cuts Daily" className="h-9 w-9 brightness-0 invert" />
             ) : (
               <>
                 <img src={brandLogo} alt="Fresh Cuts Daily" className="h-14 w-auto" />
-                <span className="font-body text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded">Admin</span>
+                <span className="text-xs font-semibold bg-sidebar-primary text-sidebar-primary-foreground px-2 py-0.5 rounded-sm">Admin</span>
               </>
             )}
           </Link>
@@ -79,8 +79,8 @@ export function AdminSidebar() {
                     <NavLink 
                       to={item.url} 
                       end={item.url === '/admin'}
-                      className="hover:bg-muted/50 flex items-center gap-3" 
-                      activeClassName="bg-muted text-primary font-medium"
+                      className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground flex items-center gap-3"
+                      activeClassName="bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-[inset_3px_0_0_hsl(var(--sidebar-primary))]"
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
                       {!collapsed && <span>{item.title}</span>}
@@ -93,14 +93,14 @@ export function AdminSidebar() {
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>{collapsed ? '' : 'Quick Links'}</SidebarGroupLabel>
+          <SidebarGroupLabel>{collapsed ? '' : 'Quick links'}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild>
-                  <Link to="/" className="hover:bg-muted/50 flex items-center gap-3">
+                  <Link to="/" className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground flex items-center gap-3">
                     <Home className="h-4 w-4 shrink-0" />
-                    {!collapsed && <span>View Store</span>}
+                    {!collapsed && <span>View store</span>}
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -111,18 +111,18 @@ export function AdminSidebar() {
 
       <SidebarFooter className="p-4">
         {!collapsed && user && (
-          <p className="text-xs text-muted-foreground mb-2 truncate">
+          <p className="text-xs text-sidebar-foreground/60 mb-2 truncate">
             {user.email}
           </p>
         )}
         <Button 
           variant="ghost" 
           size={collapsed ? 'icon' : 'sm'}
-          className="w-full justify-start gap-2"
+          className="w-full justify-start gap-2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           onClick={signOut}
         >
           <LogOut className="h-4 w-4" />
-          {!collapsed && 'Sign Out'}
+          {!collapsed && 'Sign out'}
         </Button>
       </SidebarFooter>
     </Sidebar>

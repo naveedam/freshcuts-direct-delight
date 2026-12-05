@@ -2,6 +2,11 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Admin takes the storefront's look
+
+- The admin now uses the same look as the storefront: the logo's oxblood on a cool steel-grey page, white panels, Archivo throughout (condensed for headings), and tighter corners without shadows. The sidebar is the rate board's slate with chalk text and the logo in white; the open page is marked with a marigold edge. Figures in every table line up (tabular numbers).
+- Older colour names (burgundy, cream, gold) now point to the new colours, so every screen follows without changes. Invoices keep their own layout.
+
 ## 2026-12-05 — Storefront: a look of its own
 
 - New storefront look built around how the shop works. The home page opens with **Today's rates**: a slate rate board, like the one outside a meat shop, listing each fresh section's per-kg rates for the day (exact, never rounded), each linking to its item. Next to it: what the shop is and how weighing works.
