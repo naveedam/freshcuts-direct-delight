@@ -51,7 +51,11 @@ export function VendorPaymentQRDialog({ vendor, open, onOpenChange, amount }: {
   const [upi, setUpi] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const upiValue = upi ?? data?.upiId ?? '';
-  const refresh = () => qc.invalidateQueries({ queryKey: ['vendor-qr', table, vendor?.id] });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['vendor-qr', table, vendor?.id] });
+    // the QR / UPI tags on the Vendors list and the Payees tab
+    qc.invalidateQueries({ queryKey: table === 'vendors' ? ['admin', 'vendors'] : ['expense-payees'] });
+  };
 
   const upload = async (file: File) => {
     if (!vendor) return;

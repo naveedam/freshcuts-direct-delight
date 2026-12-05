@@ -2,6 +2,10 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — See at a glance who can be paid by QR
+
+- Vendors list and Payees tab: a green **QR** tag beside the name when a payment QR is saved (a lighter **UPI** tag when only a UPI ID is). The QR button reads **Pay** (green) when there is one and **Add QR** (outlined) when not. Each list shows "QR or UPI saved for 6 of 9", with **Show the missing** to list only those still to be added. Tags update as soon as a QR is uploaded.
+
 ## 2026-12-05 — Delivery sub categories follow the Payees list
 
 - On the expense form, Delivery's Sub Category list was fixed (Aslam, Rapido, Porter, Uber Courier, Uncle Delivery). It now lists the active delivery partners, then the delivery services, from Expenses > Payees, plus Other, so anyone added there appears straight away. Picking one also fills in the Payee.

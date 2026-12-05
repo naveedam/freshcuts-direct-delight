@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Plus, Pencil, Trash2, Loader2, Eye, Package, CreditCard, Building2, Phone, Mail, MapPin, IndianRupee, Wallet, QrCode } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, Eye, Package, CreditCard, Building2, Phone, Mail, MapPin, IndianRupee, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency } from '@/lib/currency';
@@ -23,6 +23,7 @@ import { VendorProductsDialog } from '@/components/admin/VendorProductsDialog';
 import { VendorPaymentsDialog } from '@/components/admin/VendorPaymentsDialog';
 import { VendorPaymentQRDialog } from '@/components/admin/VendorPaymentQRDialog';
 import { useCategoriesLite } from '@/lib/vendor-mapping';
+import { QRTag, QRButton, QRCountLine, hasPayDetails } from '@/components/admin/PaymentQRStatus';
 
 export default function VendorsAdmin({ embedded = false }: { embedded?: boolean } = {}) {
   const queryClient = useQueryClient();
@@ -35,6 +36,7 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
   const [paymentsDialogOpen, setPaymentsDialogOpen] = useState(false);
   const [qrVendor, setQrVendor] = useState<{ id: string; name: string } | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [missingQROnly, setMissingQROnly] = useState(false);
   const { data: categories } = useCategoriesLite();
 
   const { data: vendors, isLoading } = useQuery({
@@ -570,6 +572,13 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
             </SelectContent>
           </Select>
         </div>
+        <QRCountLine
+          total={vendors?.length || 0}
+          withQR={(vendors || []).filter((v: any) => hasPayDetails(v)).length}
+          missingOnly={missingQROnly}
+          onToggle={() => setMissingQROnly(!missingQROnly)}
+          noun="vendors"
+        />
 
         </StickyTop>
 
@@ -599,11 +608,11 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
                   </TableRow>
                 ))
               ) : vendors && vendors.length > 0 ? (
-                vendors.map((vendor) => (
+                vendors.filter((v: any) => !missingQROnly || !hasPayDetails(v)).map((vendor) => (
                   <TableRow key={vendor.id}>
                     <TableCell>
                       <div>
-                        <span className="font-medium">{vendor.name}</span>
+                        <span className="font-medium inline-flex items-center gap-1.5">{vendor.name} <QRTag row={vendor as any} /></span>
                         {(vendor.category_ids || []).length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-0.5">
                             {(vendor.category_ids || []).map((cid) => {
@@ -682,10 +691,7 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
                         >
                           <CreditCard className="h-4 w-4" />
                         </Button>
-                        <Button size="icon" variant="ghost" title="Payment QR code"
-                          onClick={() => setQrVendor({ id: vendor.id, name: vendor.name })}>
-                          <QrCode className="h-4 w-4" />
-                        </Button>
+                        <QRButton row={vendor as any} onClick={() => setQrVendor({ id: vendor.id, name: vendor.name })} />
                         <Button size="icon" variant="ghost" onClick={() => handleEdit(vendor)}>
                           <Pencil className="h-4 w-4" />
                         </Button>

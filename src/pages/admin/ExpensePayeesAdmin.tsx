@@ -11,12 +11,13 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Pencil, Plus, QrCode, Search } from 'lucide-react';
+import { Loader2, Pencil, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatCurrency } from '@/lib/currency';
 import { fetchAllRows } from '@/lib/supabase-paginate';
 import { istDateString } from '@/lib/live-rate';
 import { VendorPaymentQRDialog, type QRVendor, type QRTable } from '@/components/admin/VendorPaymentQRDialog';
+import { QRTag, QRButton, QRCountLine, hasPayDetails } from '@/components/admin/PaymentQRStatus';
 
 // Who expenses are paid to, kept apart from the stock vendors (meat, chicken, fish):
 // - suppliers and services: labels, boxes, printing, ice, electrician ...
@@ -168,8 +169,10 @@ function PayeeTable({ title, table, rows, spend, onAdd, onEdit, onQR, search }: 
   onAdd: () => void; onEdit: (p: Payee) => void; onQR: (p: QRVendor) => void; search: string;
 }) {
   const [showInactive, setShowInactive] = useState(false);
-  const list = rows
-    .filter((r) => (showInactive || r.is_active) && (!search || norm(r.name).includes(norm(search))))
+  const [missingOnly, setMissingOnly] = useState(false);
+  const visible = rows.filter((r) => showInactive || r.is_active);
+  const list = visible
+    .filter((r) => (!missingOnly || !hasPayDetails(r)) && (!search || norm(r.name).includes(norm(search))))
     .sort((a, b) => (spend.get(norm(b.name))?.total || 0) - (spend.get(norm(a.name))?.total || 0));
   const inactive = rows.filter((r) => !r.is_active).length;
 
@@ -187,6 +190,10 @@ function PayeeTable({ title, table, rows, spend, onAdd, onEdit, onQR, search }: 
         </div>
       </CardHeader>
       <CardContent>
+        <div className="mb-2">
+          <QRCountLine total={visible.length} withQR={visible.filter(hasPayDetails).length}
+            missingOnly={missingOnly} onToggle={() => setMissingOnly(!missingOnly)} noun={table === 'delivery_partners' ? 'partners' : 'payees'} />
+        </div>
         {list.length === 0 ? (
           <p className="text-sm text-muted-foreground py-6 text-center">None yet.</p>
         ) : (
@@ -208,10 +215,9 @@ function PayeeTable({ title, table, rows, spend, onAdd, onEdit, onQR, search }: 
                   return (
                     <TableRow key={p.id} className={p.is_active ? '' : 'opacity-50'}>
                       <TableCell>
-                        <p className="font-medium text-sm">{p.name}</p>
+                        <p className="font-medium text-sm inline-flex items-center gap-1.5">{p.name} <QRTag row={p} /></p>
                         <div className="flex flex-wrap gap-1 mt-0.5">
                           {p.default_category && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{p.default_category}</Badge>}
-                          {p.upi_id && <span className="text-[11px] text-muted-foreground">{p.upi_id}</span>}
                           {!p.is_active && <Badge variant="outline" className="text-[10px] px-1.5 py-0">Inactive</Badge>}
                         </div>
                       </TableCell>
@@ -220,10 +226,7 @@ function PayeeTable({ title, table, rows, spend, onAdd, onEdit, onQR, search }: 
                       <TableCell className="text-right tabular-nums text-sm font-medium">{s?.total ? formatCurrency(s.total) : '-'}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{s?.last || '-'}</TableCell>
                       <TableCell className="text-right whitespace-nowrap">
-                        <Button variant="ghost" size="icon" title={p.payment_qr_path ? 'Pay with QR' : 'Add QR / UPI ID'}
-                          onClick={() => onQR({ id: p.id, name: p.name, table })}>
-                          <QrCode className={`h-4 w-4 ${p.payment_qr_path || p.upi_id ? 'text-primary' : 'text-muted-foreground'}`} />
-                        </Button>
+                        <QRButton row={p} onClick={() => onQR({ id: p.id, name: p.name, table })} />
                         <Button variant="ghost" size="icon" title="Edit" onClick={() => onEdit(p)}>
                           <Pencil className="h-4 w-4" />
                         </Button>
