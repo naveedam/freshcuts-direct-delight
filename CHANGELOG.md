@@ -2,6 +2,16 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Expenses: Payees with payment QR codes
+
+- New **Payees** tab under Expenses: suppliers and services you pay through Expenses (labels, boxes, printing, ...) and delivery partners, kept apart from the stock vendors. Add or edit them there, with phone and notes; each has a QR button to keep their payment QR image and UPI ID (and, on a phone, pay straight from the UPI app). Each shows what has been paid to them this month and in total, and when last paid.
+- On the expense form, Payee suggests these names as you type and fills in their usual category; a QR button appears next to a known payee, with the amount entered. The Expense Log can be filtered by payee, with the total shown.
+- Run `supabase/migrations/20261205110000_expense_payees.sql` once: it adds the list and starts it from the payees already on your expenses (delivery partners stay on their own list).
+
+## 2026-12-05 — Build fix
+
+- New Order and Edit Order declared `categories` twice after the vendor-categories change, which stopped the build. They now use the categories they already load.
+
 ## 2026-12-05 — Vendors linked to the categories they supply
 
 - Vendors > Edit > Basic Info has a new **Supplies** row: tap the categories a vendor supplies. On New Order, Edit Order and the invoice's vendor picker, a product then offers only the vendors linked to its category, plus any linked to that exact product under Vendors > Products. If none are linked, every vendor is offered as before; a line's current vendor always stays in the list. The Vendors list shows each vendor's categories.

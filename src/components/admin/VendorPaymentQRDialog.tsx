@@ -15,15 +15,18 @@ import { toast } from 'sonner';
 const BUCKET = 'vendor-payment-qr';
 const db = supabase as any;
 
-export interface QRVendor { id: string; name: string }
+// The same QR and UPI ID can be kept for stock vendors, expense payees (labels, boxes, ...) and
+// delivery partners: each of those tables has payment_qr_path and upi_id.
+export type QRTable = 'vendors' | 'expense_payees' | 'delivery_partners';
+export interface QRVendor { id: string; name: string; table?: QRTable }
 
-export function useVendorQR(vendorId?: string | null) {
+export function useVendorQR(vendorId?: string | null, table: QRTable = 'vendors') {
   return useQuery({
-    queryKey: ['vendor-qr', vendorId],
+    queryKey: ['vendor-qr', table, vendorId],
     enabled: !!vendorId,
     staleTime: 30 * 60 * 1000,
     queryFn: async () => {
-      const { data, error } = await db.from('vendors').select('id, name, payment_qr_path, upi_id').eq('id', vendorId).maybeSingle();
+      const { data, error } = await db.from(table).select('id, name, payment_qr_path, upi_id').eq('id', vendorId).maybeSingle();
       if (error) throw error;
       let url: string | null = null;
       if (data?.payment_qr_path) {
@@ -42,12 +45,13 @@ export function VendorPaymentQRDialog({ vendor, open, onOpenChange, amount }: {
   amount?: number | null; // what's owed, shown for reference and put into the UPI link
 }) {
   const qc = useQueryClient();
-  const { data, isLoading } = useVendorQR(open ? vendor?.id : null);
+  const table: QRTable = vendor?.table ?? 'vendors';
+  const { data, isLoading } = useVendorQR(open ? vendor?.id : null, table);
   const [busy, setBusy] = useState(false);
   const [upi, setUpi] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const upiValue = upi ?? data?.upiId ?? '';
-  const refresh = () => qc.invalidateQueries({ queryKey: ['vendor-qr', vendor?.id] });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['vendor-qr', table, vendor?.id] });
 
   const upload = async (file: File) => {
     if (!vendor) return;
@@ -56,10 +60,10 @@ export function VendorPaymentQRDialog({ vendor, open, onOpenChange, amount }: {
     setBusy(true);
     try {
       const ext = (file.name.split('.').pop() || 'png').toLowerCase();
-      const path = `${vendor.id}/${Date.now()}.${ext}`;
+      const path = `${table === 'vendors' ? '' : table + '/'}${vendor.id}/${Date.now()}.${ext}`;
       const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
       if (error) throw error;
-      const { error: e2 } = await db.from('vendors').update({ payment_qr_path: path }).eq('id', vendor.id);
+      const { error: e2 } = await db.from(table).update({ payment_qr_path: path }).eq('id', vendor.id);
       if (e2) throw e2;
       if (data?.path) await supabase.storage.from(BUCKET).remove([data.path]);
       toast.success('QR code saved');
@@ -77,7 +81,7 @@ export function VendorPaymentQRDialog({ vendor, open, onOpenChange, amount }: {
     if (!window.confirm(`Remove the payment QR code for ${vendor.name}?`)) return;
     setBusy(true);
     try {
-      const { error } = await db.from('vendors').update({ payment_qr_path: null }).eq('id', vendor.id);
+      const { error } = await db.from(table).update({ payment_qr_path: null }).eq('id', vendor.id);
       if (error) throw error;
       await supabase.storage.from(BUCKET).remove([data.path]);
       toast.success('QR code removed');
@@ -91,7 +95,7 @@ export function VendorPaymentQRDialog({ vendor, open, onOpenChange, amount }: {
     if (!vendor) return;
     const v = upiValue.trim();
     if (v && !/^[\w.\-]{2,}@[a-zA-Z][\w.\-]*$/.test(v)) { toast.error('That doesn’t look like a UPI ID (e.g. name@okaxis)'); return; }
-    const { error } = await db.from('vendors').update({ upi_id: v || null }).eq('id', vendor.id);
+    const { error } = await db.from(table).update({ upi_id: v || null }).eq('id', vendor.id);
     if (error) { toast.error('Could not save the UPI ID: ' + error.message); return; }
     toast.success('UPI ID saved');
     setUpi(null);
@@ -120,7 +124,7 @@ export function VendorPaymentQRDialog({ vendor, open, onOpenChange, amount }: {
           ) : (
             <div className="h-48 w-full flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-sm text-muted-foreground">
               <QrCode className="h-8 w-8" />
-              No QR code yet. Add a photo or screenshot of the vendor’s QR code.
+              No QR code yet. Add a photo or screenshot of their QR code.
             </div>
           )}
 

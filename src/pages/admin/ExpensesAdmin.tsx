@@ -11,7 +11,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { formatCurrency } from '@/lib/currency';
-import { Plus, Trash2, Loader2, IndianRupee, Download } from 'lucide-react';
+import { Plus, Trash2, Loader2, IndianRupee, Download, QrCode } from 'lucide-react';
+import { useExpensePayeeNames } from './ExpensePayeesAdmin';
+import { VendorPaymentQRDialog, type QRVendor } from '@/components/admin/VendorPaymentQRDialog';
 import { writeExcelFile } from '@/lib/excel-utils';
 import { istDateString } from '@/lib/live-rate';
 
@@ -58,6 +60,11 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
   const [expenseType, setExpenseType] = useState('daily');
   const [filterMonth, setFilterMonth] = useState(today.slice(0, 7));
   const [filterCategory, setFilterCategory] = useState('all');
+  const [filterPayee, setFilterPayee] = useState('all');
+  const [qrPayee, setQrPayee] = useState<QRVendor | null>(null);
+  // Suppliers, services and delivery partners (Expenses > Payees), suggested in the Payee box.
+  const { data: payeeList = [] } = useExpensePayeeNames();
+  const knownPayee = payeeList.find((p) => p.name.trim().toLowerCase() === payee.trim().toLowerCase());
 
   // The last 12 months, newest first.
   const recentMonths = useMemo(() => Array.from({ length: 12 }, (_, i) => {
@@ -142,9 +149,20 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
 
   const filtered = useMemo(() => {
     if (!expenses) return [];
-    if (filterCategory === 'all') return expenses;
-    return expenses.filter((e: any) => e.category === filterCategory);
-  }, [expenses, filterCategory]);
+    return expenses.filter((e: any) =>
+      (filterCategory === 'all' || e.category === filterCategory) &&
+      (filterPayee === 'all' || (e.payee || '').trim().toLowerCase() === filterPayee));
+  }, [expenses, filterCategory, filterPayee]);
+  // Payees in this month's expenses, for the filter
+  const monthPayees = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of expenses || []) {
+      const k = (e.payee || '').trim().toLowerCase();
+      if (k && !m.has(k)) m.set(k, e.payee.trim());
+    }
+    return Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [expenses]);
+  const filteredTotal = useMemo(() => filtered.reduce((sum: number, e: any) => sum + Number(e.amount), 0), [filtered]);
 
   const stats = useMemo(() => {
     if (!expenses) return null;
@@ -246,7 +264,34 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
               </div>
               <div>
                 <p className="text-xs text-muted-foreground mb-1">Payee</p>
-                <Input value={payee} onChange={e => setPayee(e.target.value)} placeholder="e.g. Aslam, Amazon" />
+                <div className="flex gap-1">
+                  <Input
+                    value={payee}
+                    list="expense-payee-options"
+                    onChange={e => {
+                      const v = e.target.value;
+                      setPayee(v);
+                      // Picking a known payee fills in its usual category when none is chosen yet.
+                      const hit = payeeList.find((p) => p.name.trim().toLowerCase() === v.trim().toLowerCase());
+                      if (hit?.default_category && !category && CATEGORIES.some((c) => c.value === hit.default_category)) {
+                        setCategory(hit.default_category);
+                      }
+                    }}
+                    placeholder="Pick or type, e.g. Aslam, Label Printers"
+                  />
+                  {knownPayee && (
+                    <Button type="button" variant="outline" size="icon" title={`Pay ${knownPayee.name} with QR / UPI`}
+                      onClick={() => setQrPayee({ id: knownPayee.id, name: knownPayee.name, table: knownPayee.table })}>
+                      <QrCode className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+                <datalist id="expense-payee-options">
+                  {payeeList.filter((p) => p.is_active).map((p) => <option key={`${p.table}-${p.id}`} value={p.name} />)}
+                </datalist>
+                {payee.trim() && !knownPayee && (
+                  <p className="text-[11px] text-muted-foreground mt-1">New payee. Add them under the Payees tab to keep their QR code.</p>
+                )}
               </div>
               <div className="md:col-span-2">
                 <p className="text-xs text-muted-foreground mb-1">Notes</p>
@@ -333,7 +378,7 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
           <CardHeader>
             <div className="flex flex-wrap gap-3 items-center justify-between">
               <CardTitle className="text-base">Expense Log</CardTitle>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <Select value={filterMonth} onValueChange={setFilterMonth}>
                   <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -347,8 +392,20 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
                     {CATEGORIES.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                <Select value={filterPayee} onValueChange={setFilterPayee}>
+                  <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Payees</SelectItem>
+                    {monthPayees.map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
+            {(filterCategory !== 'all' || filterPayee !== 'all') && filtered.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                {filtered.length} expense{filtered.length === 1 ? '' : 's'} · <span className="font-medium text-foreground">{formatCurrency(filteredTotal)}</span>
+              </p>
+            )}
           </CardHeader>
           <CardContent className="p-0">
             {isLoading ? (
@@ -407,6 +464,8 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
           </CardContent>
         </Card>
       </div>
+      <VendorPaymentQRDialog vendor={qrPayee} open={!!qrPayee} onOpenChange={(o) => { if (!o) setQrPayee(null); }}
+        amount={amount && parseFloat(amount) > 0 ? parseFloat(amount) : null} />
     </PageFrame>
   );
 }

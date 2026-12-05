@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { refreshPOTotals, syncPOsFromWeightAdjustment } from '@/lib/po-lifecycle';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { vendorsForProduct, useCategoriesLite } from '@/lib/vendor-mapping';
+import { vendorsForProduct } from '@/lib/vendor-mapping';
 import { gstTypeToUi, resolveGst } from '@/lib/gst-ui';
 import { QuantityInput } from '@/components/admin/QuantityInput';
 import { useAuth } from '@/context/AuthContext';
@@ -110,8 +110,6 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
       return data;
     },
   });
-
-  const { data: categories } = useCategoriesLite();
 
   // Fetch vendors
   const { data: vendors } = useQuery({
@@ -248,7 +246,7 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
       product: products?.find((p: any) => p.id === productId) as any,
       vendors: vendors as any[],
       vendorProducts: vendorProducts as any[],
-      categories,
+      categories: categories as any,
       currentVendorId,
     });
 

@@ -3,7 +3,7 @@ import { isSeafood, useSeafoodDayPrices } from '@/lib/seafood-availability';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { vendorsForProduct, useCategoriesLite } from '@/lib/vendor-mapping';
+import { vendorsForProduct } from '@/lib/vendor-mapping';
 import { gstTypeToUi, resolveGst } from '@/lib/gst-ui';
 import { QuantityInput } from '@/components/admin/QuantityInput';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -216,8 +216,6 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
     }
   });
 
-  const { data: categories } = useCategoriesLite();
-
   // Fetch vendors
   const { data: vendors } = useQuery({
     queryKey: ['vendors-active'],
@@ -320,7 +318,7 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
       product: products?.find((p: any) => p.id === productId) as any,
       vendors: vendors as any[],
       vendorProducts: vendorProducts as any[],
-      categories,
+      categories: categories as any,
       currentVendorId,
     });
 
