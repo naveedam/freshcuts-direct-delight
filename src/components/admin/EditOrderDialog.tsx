@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { refreshPOTotals, syncPOsFromWeightAdjustment } from '@/lib/po-lifecycle';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { vendorsForProduct, useCategoriesLite } from '@/lib/vendor-mapping';
 import { gstTypeToUi, resolveGst } from '@/lib/gst-ui';
 import { QuantityInput } from '@/components/admin/QuantityInput';
 import { useAuth } from '@/context/AuthContext';
@@ -109,6 +110,8 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
       return data;
     },
   });
+
+  const { data: categories } = useCategoriesLite();
 
   // Fetch vendors
   const { data: vendors } = useQuery({
@@ -239,14 +242,16 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
     ]);
   };
 
-  const getVendorsForProduct = (productId: string | null) => {
-    if (!productId || !vendorProducts || !vendors) return vendors || [];
-    const allowedVendorIds = new Set(
-      vendorProducts.filter(vp => vp.product_id === productId).map(vp => vp.vendor_id)
-    );
-    if (allowedVendorIds.size === 0) return vendors; // no mapping yet — fall back to full list rather than blocking entry
-    return vendors.filter(v => allowedVendorIds.has(v.id));
-  };
+  const getVendorsForProduct = (productId: string | null, currentVendorId?: string | null) =>
+    vendorsForProduct({
+      productId,
+      product: products?.find((p: any) => p.id === productId) as any,
+      vendors: vendors as any[],
+      vendorProducts: vendorProducts as any[],
+      categories,
+      currentVendorId,
+    });
+
   const selectProduct = (index: number, productId: string) => {
     const product = products?.find((p) => p.id === productId);
     if (!product) return;
@@ -545,7 +550,7 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectItem value="none" className="text-xs">No vendor</SelectItem>
-                                  {getVendorsForProduct(item.product_id)?.map((v) => (
+                                  {getVendorsForProduct(item.product_id, item.vendor_id)?.map((v) => (
                                     <SelectItem key={v.id} value={v.id} className="text-xs">
                                       {v.name}
                                     </SelectItem>

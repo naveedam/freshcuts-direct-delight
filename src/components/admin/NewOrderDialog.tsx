@@ -3,6 +3,7 @@ import { isSeafood, useSeafoodDayPrices } from '@/lib/seafood-availability';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { vendorsForProduct, useCategoriesLite } from '@/lib/vendor-mapping';
 import { gstTypeToUi, resolveGst } from '@/lib/gst-ui';
 import { QuantityInput } from '@/components/admin/QuantityInput';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -215,6 +216,8 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
     }
   });
 
+  const { data: categories } = useCategoriesLite();
+
   // Fetch vendors
   const { data: vendors } = useQuery({
     queryKey: ['vendors-active'],
@@ -311,14 +314,16 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
     updated[index] = { ...item, vendor_id: vendorId, vendor_cost: vendorCost };
     setLineItems(updated);
   };
-  const getVendorsForProduct = (productId: string | null) => {
-    if (!productId || !vendorProducts || !vendors) return vendors || [];
-    const allowedVendorIds = new Set(
-      vendorProducts.filter(vp => vp.product_id === productId).map(vp => vp.vendor_id)
-    );
-    if (allowedVendorIds.size === 0) return vendors; // no mapping yet — fall back to full list rather than blocking entry
-    return vendors.filter(v => allowedVendorIds.has(v.id));
-  };
+  const getVendorsForProduct = (productId: string | null, currentVendorId?: string | null) =>
+    vendorsForProduct({
+      productId,
+      product: products?.find((p: any) => p.id === productId) as any,
+      vendors: vendors as any[],
+      vendorProducts: vendorProducts as any[],
+      categories,
+      currentVendorId,
+    });
+
   const selectProduct = (index: number, productId: string) => {
     const product = products?.find(p => p.id === productId);
     if (product) {
@@ -712,7 +717,7 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="none" className="text-xs">No vendor</SelectItem>
-                              {getVendorsForProduct(item.product_id)?.map((v) => (
+                              {getVendorsForProduct(item.product_id, item.vendor_id)?.map((v) => (
                                 <SelectItem key={v.id} value={v.id} className="text-xs">
                                   {v.name}
                                 </SelectItem>

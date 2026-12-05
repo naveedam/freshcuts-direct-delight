@@ -2,6 +2,11 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Vendors linked to the categories they supply
+
+- Vendors > Edit > Basic Info has a new **Supplies** row: tap the categories a vendor supplies. On New Order, Edit Order and the invoice's vendor picker, a product then offers only the vendors linked to its category, plus any linked to that exact product under Vendors > Products. If none are linked, every vendor is offered as before; a line's current vendor always stays in the list. The Vendors list shows each vendor's categories.
+- Run `supabase/migrations/20261205100000_vendor_categories.sql` once: it adds the field and sets the starting links (Mutton: Aqsa, Crown; Chicken: Bismillah, M N Broilers; Seafood: Mangaluru, Feroz).
+
 ## 2026-12-05 — Rates are never rounded
 
 - Rates show their exact value (₹9.50, not ₹10) on the invoice, purchase orders and Vendor Products. On the invoice, line values, tax and Sub Total also show their paise, so Sub Total + Round off = Total adds up; only the final Total is in whole rupees. Nothing stored changes; this is display only.

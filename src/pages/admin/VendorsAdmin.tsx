@@ -22,6 +22,7 @@ import { VendorDetailsDialog } from '@/components/admin/VendorDetailsDialog';
 import { VendorProductsDialog } from '@/components/admin/VendorProductsDialog';
 import { VendorPaymentsDialog } from '@/components/admin/VendorPaymentsDialog';
 import { VendorPaymentQRDialog } from '@/components/admin/VendorPaymentQRDialog';
+import { useCategoriesLite } from '@/lib/vendor-mapping';
 
 export default function VendorsAdmin({ embedded = false }: { embedded?: boolean } = {}) {
   const queryClient = useQueryClient();
@@ -34,6 +35,7 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
   const [paymentsDialogOpen, setPaymentsDialogOpen] = useState(false);
   const [qrVendor, setQrVendor] = useState<{ id: string; name: string } | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const { data: categories } = useCategoriesLite();
 
   const { data: vendors, isLoading } = useQuery({
     queryKey: ['admin', 'vendors', statusFilter],
@@ -116,7 +118,8 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
         bank_ifsc: data.bank_ifsc || null,
         payment_terms: data.payment_terms || null,
         status: data.status,
-        notes: data.notes || null
+        notes: data.notes || null,
+        category_ids: data.category_ids || [],
       });
       if (error) throw error;
     },
@@ -149,7 +152,8 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
         bank_ifsc: data.bank_ifsc || null,
         payment_terms: data.payment_terms || null,
         status: data.status,
-        notes: data.notes || null
+        notes: data.notes || null,
+        category_ids: data.category_ids || [],
       }).eq('id', id);
       if (error) throw error;
     },
@@ -202,7 +206,8 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
       bank_ifsc: vendor.bank_ifsc || '',
       payment_terms: vendor.payment_terms || '30 days',
       status: vendor.status,
-      notes: vendor.notes || ''
+      notes: vendor.notes || '',
+      category_ids: vendor.category_ids || []
     });
     setEditingId(vendor.id);
     setIsOpen(true);
@@ -315,6 +320,33 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
                             <SelectItem value="60 days">Net 60</SelectItem>
                           </SelectContent>
                         </Select>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Supplies</Label>
+                      <p className="text-xs text-muted-foreground">
+                        The product categories this vendor supplies. On orders and invoices, a product in these
+                        categories offers only the vendors that supply it.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {(categories || []).map((c) => {
+                          const on = form.category_ids.includes(c.id);
+                          return (
+                            <Button
+                              key={c.id}
+                              type="button"
+                              size="sm"
+                              variant={on ? 'default' : 'outline'}
+                              className="h-7 text-xs"
+                              onClick={() => setForm({
+                                ...form,
+                                category_ids: on ? form.category_ids.filter((x) => x !== c.id) : [...form.category_ids, c.id],
+                              })}
+                            >
+                              {c.name}
+                            </Button>
+                          );
+                        })}
                       </div>
                     </div>
                     <div className="space-y-2">
@@ -572,6 +604,14 @@ export default function VendorsAdmin({ embedded = false }: { embedded?: boolean 
                     <TableCell>
                       <div>
                         <span className="font-medium">{vendor.name}</span>
+                        {(vendor.category_ids || []).length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-0.5">
+                            {(vendor.category_ids || []).map((cid) => {
+                              const name = categories?.find((c) => c.id === cid)?.name;
+                              return name ? <Badge key={cid} variant="secondary" className="text-[10px] px-1.5 py-0">{name}</Badge> : null;
+                            })}
+                          </div>
+                        )}
                         {vendor.contact_person && (
                           <p className="text-sm text-muted-foreground">{vendor.contact_person}</p>
                         )}

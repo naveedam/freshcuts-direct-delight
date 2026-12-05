@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/integrations/supabase/client';
+import { vendorsForProduct, useCategoriesLite } from '@/lib/vendor-mapping';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -75,12 +76,47 @@ export function InvoiceEditDialog({ open, onOpenChange, order: orderProp, orderI
     enabled: open,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const { data, error } = await supabase.from('vendors').select('id, name, status').order('name');
+      const { data, error } = await supabase.from('vendors').select('id, name, status, category_ids').order('name');
       if (error) throw error;
       return (data || []).filter((v: any) => v.status !== 'blacklisted');
     },
   });
   const vendorName = (id: string | null) => vendorList.find((v: any) => v.id === id)?.name || '—';
+  // Each line offers the vendors linked to its product or the product's category.
+  const { data: categories } = useCategoriesLite();
+  const lineProductIds = useMemo(
+    () => Array.from(new Set(orderItems.map((o) => o.product_id).filter(Boolean))) as string[],
+    [orderItems],
+  );
+  const { data: lineProducts = [] } = useQuery({
+    queryKey: ['invoice-edit-products', lineProductIds],
+    enabled: open && lineProductIds.length > 0,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('products').select('id, category_id, category').in('id', lineProductIds);
+      if (error) throw error;
+      return data || [];
+    },
+  });
+  const { data: lineVendorProducts = [] } = useQuery({
+    queryKey: ['invoice-edit-vendor-products', lineProductIds],
+    enabled: open && lineProductIds.length > 0,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('vendor_products').select('product_id, vendor_id').in('product_id', lineProductIds);
+      if (error) throw error;
+      return data || [];
+    },
+  });
+  const vendorsForLine = (productId: string | null | undefined, currentVendorId: string | null) =>
+    vendorsForProduct({
+      productId,
+      product: (lineProducts as any[]).find((p) => p.id === productId),
+      vendors: vendorList as any[],
+      vendorProducts: lineVendorProducts as any[],
+      categories,
+      currentVendorId,
+    });
 
   // Lines taken off the invoice (e.g. not delivered); removed for good on Save.
   const [removedIds, setRemovedIds] = useState<string[]>([]);
@@ -414,7 +450,7 @@ export function InvoiceEditDialog({ open, onOpenChange, order: orderProp, orderI
                           <Select value={item.vendorId ?? ''} onValueChange={(v) => setItems(prev => prev.map(i => i.id === item.id ? { ...i, vendorId: v } : i))}>
                             <SelectTrigger className="h-7 mt-1 w-48 text-xs"><SelectValue placeholder="Vendor" /></SelectTrigger>
                             <SelectContent>
-                              {vendorList.map((v: any) => <SelectItem key={v.id} value={v.id} className="text-xs">{v.name}</SelectItem>)}
+                              {vendorsForLine(orderItems.find((o) => o.id === item.id)?.product_id, item.vendorId).map((v: any) => <SelectItem key={v.id} value={v.id} className="text-xs">{v.name}</SelectItem>)}
                             </SelectContent>
                           </Select>
                         ) : item.vendorId ? (

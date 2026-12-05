@@ -16,6 +16,8 @@ export interface Vendor {
   payment_terms: string | null;
   status: 'active' | 'inactive' | 'blacklisted';
   notes: string | null;
+  /** Product categories this vendor supplies (used to filter vendor lists on orders). */
+  category_ids?: string[] | null;
   created_at: string;
   updated_at: string;
 }
@@ -106,6 +108,7 @@ export interface VendorForm {
   payment_terms: string;
   status: 'active' | 'inactive' | 'blacklisted';
   notes: string;
+  category_ids: string[];
 }
 
 export const defaultVendorForm: VendorForm = {
@@ -124,5 +127,6 @@ export const defaultVendorForm: VendorForm = {
   bank_ifsc: '',
   payment_terms: '30 days',
   status: 'active',
-  notes: ''
+  notes: '',
+  category_ids: []
 };
