@@ -2,6 +2,10 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-05 — Rates are never rounded
+
+- Rates show their exact value (₹9.50, not ₹10) on the invoice, purchase orders and Vendor Products. On the invoice, line values, tax and Sub Total also show their paise, so Sub Total + Round off = Total adds up; only the final Total is in whole rupees. Nothing stored changes; this is display only.
+
 ## 2026-12-01 — Customer payments always sit on the invoices they pay
 
 - The database now keeps every customer's money on the right invoices, whichever screen records a payment or changes an order: money beyond an invoice's total (or paid on a cancelled order) moves to the customer's oldest unpaid invoices, splitting a payment when needed (the parts keep its date, method and reference); anything left over is credit, used automatically by the next order. A round-off settlement is never moved; it shrinks when no longer needed.

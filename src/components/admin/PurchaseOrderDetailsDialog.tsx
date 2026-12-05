@@ -10,7 +10,7 @@ import { Separator } from '@/components/ui/separator';
 import { Send, XCircle, CheckCircle, Loader2, TrendingDown, TrendingUp, Minus, AlertTriangle, CreditCard, Pencil, Check, X, QrCode } from 'lucide-react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
-import { formatCurrency } from '@/lib/currency';
+import { formatCurrency, formatRate } from '@/lib/currency';
 import { PurchaseOrder } from '@/types/vendor';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { VendorPaymentQRDialog } from '@/components/admin/VendorPaymentQRDialog';
@@ -413,7 +413,7 @@ export function PurchaseOrderDetailsDialog({ purchaseOrder, onClose }: PurchaseO
                               </div>
                             ) : (
                               <div className="flex items-center justify-end gap-1">
-                                {formatCurrency(item.unit_cost)}/{unitLabel}
+                                {formatRate(item.unit_cost)}/{unitLabel}
                                 <Button
                                   size="icon"
                                   variant="ghost"

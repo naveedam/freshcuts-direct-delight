@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Trash2, Loader2, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatCurrency } from '@/lib/currency';
+import { formatCurrency, formatRate } from '@/lib/currency';
 import { Vendor, VendorProduct } from '@/types/vendor';
 
 interface VendorProductsDialogProps {
@@ -296,7 +296,7 @@ export function VendorProductsDialog({ vendor, open, onOpenChange }: VendorProdu
                           {vp.product?.category}
                         </Badge>
                       </TableCell>
-                      <TableCell>{formatCurrency(vp.cost_price)}</TableCell>
+                      <TableCell>{formatRate(vp.cost_price)}</TableCell>
                       <TableCell>{vp.lead_time_days} days</TableCell>
                       <TableCell>{vp.minimum_order_quantity}</TableCell>
                       <TableCell>

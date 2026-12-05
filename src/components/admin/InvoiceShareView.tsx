@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { formatCurrency } from '@/lib/currency';
+import { formatCurrency, formatRate } from '@/lib/currency';
 import { LOGO_PNG_DATA_URL } from '@/lib/brand-logo';
 
 interface ShareOrderItem {
@@ -249,11 +249,11 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
                       ? Math.round(item.displayQty).toLocaleString('en-IN')
                       : item.displayQty.toFixed(3)
                   }</td>
-                  <td style={tdRight}>{formatCurrency(item.unit_price)}</td>
-                  <td style={tdRight}>{formatCurrency(item.lineValue)}</td>
+                  <td style={tdRight}>{formatRate(item.unit_price)}</td>
+                  <td style={tdRight}>{formatRate(item.lineValue)}</td>
                   {hasTax && <td style={tdRight}>{nt === 'taxable' ? `${item.gst_rate}%` : nt === 'exempt' ? 'Exm' : 'Nil'}</td>}
-                  {hasTax && <td style={tdRight}>{formatCurrency(item.taxAmt)}</td>}
-                  <td style={{ ...tdRight, fontWeight: 700, color: gray900 }}>{formatCurrency(item.amount)}</td>
+                  {hasTax && <td style={tdRight}>{formatRate(item.taxAmt)}</td>}
+                  <td style={{ ...tdRight, fontWeight: 700, color: gray900 }}>{formatRate(item.amount)}</td>
                 </tr>
               );
             })}
@@ -330,16 +330,16 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
             <p style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase', color: brand, letterSpacing: '0.5px', margin: '0 0 4px' }}>Invoice Total</p>
             <div style={{ fontSize: '10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
-                <span>Sub Total</span><span style={{ fontWeight: 600 }}>{formatCurrency(subtotal)}</span>
+                <span>Sub Total</span><span style={{ fontWeight: 600 }}>{formatRate(subtotal)}</span>
               </div>
               {hasTax && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
-                  <span>Tax</span><span style={{ fontWeight: 600 }}>{formatCurrency(totalTax)}</span>
+                  <span>Tax</span><span style={{ fontWeight: 600 }}>{formatRate(totalTax)}</span>
                 </div>
               )}
               {discount > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: '#dc2626' }}>
-                  <span>Discount</span><span style={{ fontWeight: 600 }}>-{formatCurrency(discount)}</span>
+                  <span>Discount</span><span style={{ fontWeight: 600 }}>-{formatRate(discount)}</span>
                 </div>
               )}
               {Math.abs(roundOff) >= 0.01 && (
