@@ -2,6 +2,10 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-06 — Edit Order fills in live-rate buying prices
+
+- Adding an item in Edit Order, or switching a line's vendor, now fills in the buying price the same way New Order does: from today's live chicken rate for M N Broilers chicken (or the day's rate sheet), otherwise from Vendor Products. Before, live-rate chicken got a vendor cost of 0. If today's live rate isn't set, a message says so. The cost stays editable.
+
 ## 2026-12-05 — Sharp vendor statement PDFs
 
 - The statement PDF is now a real PDF instead of a picture of the page: text is crisp, can be selected and searched, and the file is much smaller. Rows never split across pages, the column headings repeat on every page, the totals and ledger stay together, and every page shows "Page x of y". Fira Sans (Latin and the rupee sign only, about 16 KB each, in public/fonts) is embedded so ₹ prints correctly.

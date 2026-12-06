@@ -3,6 +3,7 @@ import { refreshPOTotals, syncPOsFromWeightAdjustment } from '@/lib/po-lifecycle
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { vendorsForProduct } from '@/lib/vendor-mapping';
+import { useOrderPricing } from '@/lib/seafood-rate';
 import { gstTypeToUi, resolveGst } from '@/lib/gst-ui';
 import { QuantityInput } from '@/components/admin/QuantityInput';
 import { useAuth } from '@/context/AuthContext';
@@ -111,6 +112,8 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
     },
   });
 
+  const livePricing = useOrderPricing();
+
   // Fetch vendors
   const { data: vendors } = useQuery({
     queryKey: ['vendors-active'],
@@ -191,9 +194,13 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
         if (!next[i]._removed) activeIdx++;
         if (activeIdx === index) {
           next[i] = { ...next[i], [field]: value };
-          // A new vendor brings its own rate for the product (Vendor Products), when one is set.
+          // A new vendor brings its own buying price: today's live rate or rate sheet when it has
+          // one, else its rate in Vendor Products.
           if (field === 'vendor_id' && value) {
-            const rate = Number(vendorProducts?.find((vp: any) => vp.product_id === next[i].product_id && vp.vendor_id === value)?.cost_price);
+            const quote = livePricing.priceFor(value, next[i].product_id);
+            const rate = quote.price != null
+              ? quote.price
+              : Number(vendorProducts?.find((vp: any) => vp.product_id === next[i].product_id && vp.vendor_id === value)?.cost_price);
             if (rate > 0) next[i] = { ...next[i], vendor_cost: rate };
           }
           break;
@@ -259,7 +266,14 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
     const vendorCost = preferredVp?.cost_price || anyVp?.cost_price || 0;
     const yieldMul = Number((product as any).yield_multiplier) || 1;
     const isProcessed = !!(product as any).is_processed;
-    const finalVendorCost = isProcessed ? Number((vendorCost * yieldMul).toFixed(2)) : vendorCost;
+    let finalVendorCost = isProcessed ? Number((vendorCost * yieldMul).toFixed(2)) : vendorCost;
+    // Same as New Order: where the vendor has a live-rate rule (M N Broilers chicken) or a
+    // purchase price on today's rate sheet, the buying price comes from there. Still editable.
+    const quote = livePricing.priceFor(autoVendorId, productId);
+    if (quote.hasRule) {
+      if (quote.price != null) finalVendorCost = quote.price;
+      else toast.warning("Today's live rate isn't set. Enter it under Chicken Rate or Mutton Rate to fill in the buying price.");
+    }
     setItems((prev) => {
       const next = [...prev];
       let activeIdx = -1;
