@@ -2,6 +2,12 @@
 
 All notable changes to FreshCuts Daily are documented here.
 
+## 2026-12-06 — Invoice numbers can't repeat
+
+- Converting an order to a sale now gets its invoice number from one locked database step (assign_invoice_number), so two conversions at the same moment can't share a number, and converting the same order twice keeps its first number. Its sales record is saved in the same step. A pending order moves to processing; a delivered one stays delivered.
+- The database now refuses a duplicate invoice number on orders.
+- One-off clean-up (run `supabase/migrations/20261206100000_invoice_numbers_unique.sql`): in each set of orders sharing a number, the one converted first keeps it and the others get the next free numbers (logged in invoice_number_changes); missing sales records are added; the report lists changes, gaps and converted orders without a number.
+
 ## 2026-12-06 — Edit Order fills in live-rate buying prices
 
 - Adding an item in Edit Order, or switching a line's vendor, now fills in the buying price the same way New Order does: from today's live chicken rate for M N Broilers chicken (or the day's rate sheet), otherwise from Vendor Products. Before, live-rate chicken got a vendor cost of 0. If today's live rate isn't set, a message says so. The cost stays editable.

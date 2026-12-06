@@ -570,37 +570,21 @@ export default function OrdersAdmin() {
 
   const convertToSaleMutation = useMutation({
     mutationFn: async (orderId: string) => {
-      // Generate invoice number using database function
-      const { data: invoiceNumber, error: invoiceError } = await supabase
-        .rpc('generate_invoice_number');
-      
+      // The database picks the next invoice number and saves it on the order (with its sales
+      // record) in one locked step, so two conversions at once can't share a number. Converting
+      // an order that already has a number keeps that number.
+      const { data: invoiceNumber, error: invoiceError } = await (supabase as any)
+        .rpc('assign_invoice_number', { p_order_id: orderId });
       if (invoiceError) throw invoiceError;
 
-      // Update order with invoice number and conversion status. Any credit the customer has is
-      // already applied to this order by the database (payments move to it when it is created or
-      // its total changes), so its paid, balance and status are not touched here.
+      // A pending order moves to processing; one already delivered stays delivered. Any credit the
+      // customer has is already applied to this order by the database.
       const { error: updateError } = await supabase
         .from('orders')
-        .update({
-          converted_to_sale: true,
-          sale_converted_at: new Date().toISOString(),
-          invoice_number: invoiceNumber,
-          status: 'processing',
-        })
-        .eq('id', orderId);
-
+        .update({ status: 'processing' })
+        .eq('id', orderId)
+        .eq('status', 'pending');
       if (updateError) throw updateError;
-
-      // Create sales record
-      const { error: salesError } = await supabase
-        .from('sales')
-        .insert({
-          order_id: orderId,
-          invoice_number: invoiceNumber,
-          payment_status: 'confirmed'
-        });
-
-      if (salesError) throw salesError;
 
       // Transition any linked purchase orders to "payable" — additive, no
       // change to invoice numbering or sale conversion logic.
