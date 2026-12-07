@@ -23,11 +23,20 @@ export interface Product {
   isOrderable?: boolean;
   preorderEnabled?: boolean;
   isActive?: boolean;
+  // Items sold by the unit (eggs): smallest quantity a customer can order, and the steps above it
+  // (eggs: 12, then 18, 24…). Not set: 1 and 1.
+  minOrderQty?: number | null;
+  orderStep?: number | null;
+  // How the customer can ask for it to be cut (chicken: "Whole uncut", "Biryani cut", "Curry cut"),
+  // and whether they can describe a cut of their own.
+  cutOptions?: string[] | null;
+  customCut?: boolean;
 }
 
 export interface CartItem {
   product: Product;
   quantity: number;
+  cut?: string | null;
 }
 
 export interface CategoryInfo {

@@ -19,6 +19,7 @@ function escapeHtml(unsafe: string | null | undefined): string {
 interface PurchaseOrderItem {
   id: string;
   product_name: string;
+  cut_note?: string | null;
   quantity: number;
   unit_cost: number;
   total_cost: number;
@@ -341,7 +342,7 @@ Deno.serve(async (req) => {
           return `
           <tr>
             <td>${index + 1}</td>
-            <td>${escapeHtml(item.product_name)}</td>
+            <td>${escapeHtml(item.product_name)}${item.cut_note ? `<br/><span style="font-size:11px;font-weight:600;">Cut: ${escapeHtml(item.cut_note)}</span>` : ''}</td>
             <td class="text-center">${item.quantity}</td>
             <td class="text-center">
               ${item.received_quantity > 0 

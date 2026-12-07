@@ -37,6 +37,7 @@ interface OrderItem {
   cgst_amount: number;
   sgst_amount: number;
   igst_amount: number;
+  cut_note?: string | null;
 }
 
 interface WeightAdjustmentDialogProps {
@@ -322,6 +323,7 @@ export function WeightAdjustmentDialog({
                       <TableCell className="px-2 py-2">
                         <div>
                           <p className="font-medium text-sm">{item.product_name}</p>
+                          {item.cut_note && <p className="text-xs font-semibold text-primary">{item.cut_note}</p>}
                           {item.hsn_code && (
                             <p className="text-xs text-muted-foreground">HSN: {item.hsn_code}</p>
                           )}

@@ -3,7 +3,9 @@ import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/context/CartContext';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
-import { formatQuantityDisplay, getPriceUnitLabel, calculatePrice, isWeightBased } from '@/lib/weight-utils';
+import { formatQuantityDisplay, getPriceUnitLabel, calculatePrice, isWeightBased, quantityRules, quantityRulesNote } from '@/lib/weight-utils';
+import { formatRate } from '@/lib/currency';
+import { cartLineKey } from '@/context/CartContext';
 import { useSeafoodStorefront } from '@/lib/seafood-rate';
 import { SeafoodPriceNote } from '@/components/products/SeafoodPriceNote';
 
@@ -53,9 +55,9 @@ const CartPage = () => {
           {/* Cart Items */}
           <div className="lg:col-span-2 space-y-4">
             {/* Items */}
-            {items.map(({ product, quantity }) => (
+            {items.map(({ product, quantity, cut }) => (
               <div 
-                key={product.id}
+                key={cartLineKey({ product, cut })}
                 className="flex gap-4 p-4 bg-card rounded-xl border border-border"
               >
                 {/* Image */}
@@ -78,9 +80,13 @@ const CartPage = () => {
                       {product.name}
                     </h3>
                   </Link>
-                  <p className="font-body text-sm text-muted-foreground capitalize">
-                    {product.subCategory || product.category}
-                  </p>
+                  {cut ? (
+                    <p className="font-body text-sm font-medium text-foreground">{cut}</p>
+                  ) : (
+                    <p className="font-body text-sm text-muted-foreground capitalize">
+                      {product.subCategory || product.category}
+                    </p>
+                  )}
                   {seafood.isHidden(product.category) ? (
                     <>
                       <p className="font-heading text-lg font-bold text-foreground mt-1">
@@ -91,7 +97,8 @@ const CartPage = () => {
                   ) : (
                     <>
                       <p className="font-body text-sm text-muted-foreground mt-1">
-                        ₹{product.price.toFixed(0)} {getPriceUnitLabel(product.pricingModel || 'weight_based')}
+                        {formatRate(product.price)} {getPriceUnitLabel(product.pricingModel || 'weight_based')}
+                        {quantityRulesNote(quantityRules(product)) && ` · ${quantityRulesNote(quantityRules(product))}`}
                       </p>
                       <p className="font-heading text-lg font-bold text-primary mt-1">
                         {formatQuantityDisplay(quantity, product.pricingModel || 'weight_based')}: ₹{calculatePrice(product.price, quantity, product.pricingModel || 'weight_based').toFixed(0)}
@@ -106,7 +113,7 @@ const CartPage = () => {
                     variant="ghost" 
                     size="icon"
                     className="text-muted-foreground hover:text-destructive"
-                    onClick={() => removeFromCart(product.id)}
+                    onClick={() => removeFromCart(cartLineKey({ product, cut }))}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -116,7 +123,8 @@ const CartPage = () => {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
-                      onClick={() => updateQuantity(product.id, quantity - 1)}
+                      onClick={() => updateQuantity(cartLineKey({ product, cut }), quantity - quantityRules(product).step)}
+                      aria-label={quantity <= quantityRules(product).min ? `Remove ${product.name}` : `Fewer ${product.name}`}
                     >
                       <Minus className="h-3 w-3" />
                     </Button>
@@ -125,7 +133,7 @@ const CartPage = () => {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
-                      onClick={() => updateQuantity(product.id, quantity + 1)}
+                      onClick={() => updateQuantity(cartLineKey({ product, cut }), quantity + quantityRules(product).step)}
                     >
                       <Plus className="h-3 w-3" />
                     </Button>

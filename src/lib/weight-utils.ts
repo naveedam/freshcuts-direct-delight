@@ -73,3 +73,30 @@ export function derivePricingModel(unitType: string): PricingModel {
   const weightUnits = ['kg', 'g', 'gram', 'grams', 'kilogram', 'kilograms'];
   return weightUnits.includes(unitType.toLowerCase()) ? 'weight_based' : 'unit_based';
 }
+
+/**
+ * Storefront quantity rules. Weight-based items: quantity counts 500 g steps, from 500 g.
+ * Unit-based items: a whole count from the product's minimum, in its steps (eggs: 12, 18, 24…).
+ */
+export interface QuantityRules { min: number; step: number }
+export function quantityRules(product: {
+  pricingModel?: PricingModel; minOrderQty?: number | null; orderStep?: number | null;
+}): QuantityRules {
+  if ((product.pricingModel || 'weight_based') !== 'unit_based') return { min: 1, step: 1 };
+  const step = Math.max(1, Math.floor(Number(product.orderStep) || 1));
+  const min = Math.max(1, Math.floor(Number(product.minOrderQty) || step));
+  return { min, step };
+}
+
+/** The nearest allowed quantity at or above q (min, min + step, min + 2·step…). */
+export function snapQuantity(q: number, { min, step }: QuantityRules): number {
+  if (!(q > min)) return min;
+  return min + Math.ceil(Math.round((q - min) * 1000) / 1000 / step) * step;
+}
+
+/** "Minimum 12, in sixes" style note for unit items with rules; empty when there are none. */
+export function quantityRulesNote(rules: QuantityRules): string {
+  if (rules.min <= 1 && rules.step <= 1) return '';
+  if (rules.step <= 1) return `Minimum ${rules.min}`;
+  return `Minimum ${rules.min}, then in steps of ${rules.step}`;
+}

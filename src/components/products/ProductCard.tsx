@@ -5,11 +5,13 @@ import { useCart } from '@/context/CartContext';
 import { Plus, Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatRate } from '@/lib/currency';
-import { getPriceUnitLabel } from '@/lib/weight-utils';
+import { getPriceUnitLabel, quantityRules, quantityRulesNote } from '@/lib/weight-utils';
 import { availabilityOf, canAddToCart, AVAILABILITY_LABEL } from '@/lib/availability';
 import { useSeafoodStorefront } from '@/lib/seafood-rate';
 import { SeafoodPriceNote } from '@/components/products/SeafoodPriceNote';
 import type { SizedItem } from '@/lib/size-groups';
+import { CutPicker, cutText, emptyCut, hasCutChoice, type CutChoice } from '@/components/products/CutPicker';
+import { cartLineKey } from '@/context/CartContext';
 
 interface ProductCardProps {
   /** A single product… */
@@ -31,6 +33,7 @@ export function ProductCard({ product: single, group, eager = false }: ProductCa
   const [pickedId, setPickedId] = useState<string | undefined>(
     () => (variants.find((v) => canAddToCart(availabilityOf(v.product))) || variants[0])?.product.id,
   );
+  const [cut, setCut] = useState<CutChoice>(emptyCut);
   const seafood = useSeafoodStorefront();
   if (!variants.length) return null;
 
@@ -40,7 +43,13 @@ export function ProductCard({ product: single, group, eager = false }: ProductCa
   const availability = availabilityOf(product);
   const priceHidden = seafood.isHidden(product.category);
   const inCartIds = new Set(items.map((i) => i.product.id));
-  const pickedInCart = inCartIds.has(product.id);
+  // Products cut to order (chicken): each cut is its own basket line.
+  const cutting = hasCutChoice(product);
+  const cutNow = cutting ? cutText(cut) : null;
+  const pickedInCart = cutting
+    ? items.some((i) => cartLineKey(i) === cartLineKey({ product, cut: cutNow }))
+    : inCartIds.has(product.id);
+  const cutsInCart = cutting ? items.filter((i) => i.product.id === product.id && i.cut).map((i) => i.cut as string) : [];
   const description = product.description || variants.map((v) => v.product.description).find(Boolean);
 
   const weighed = (product.pricingModel || 'weight_based') === 'weight_based';
@@ -131,18 +140,29 @@ export function ProductCard({ product: single, group, eager = false }: ProductCa
               <span className="text-sm text-muted-foreground">{getPriceUnitLabel(product.pricingModel || 'weight_based')}</span>
             </p>
           )}
-          {weighed && <p className="mt-1 text-xs text-muted-foreground">Sold in 500 g steps</p>}
+          {weighed
+            ? <p className="mt-1 text-xs text-muted-foreground">Sold in 500 g steps</p>
+            : quantityRulesNote(quantityRules(product)) && (
+              <p className="mt-1 text-xs text-muted-foreground">{quantityRulesNote(quantityRules(product))}</p>
+            )}
+
+          {cutting && orderable && <CutPicker product={product} value={cut} onChange={setCut} compact />}
+          {cutsInCart.length > 0 && (
+            <p className="mt-1.5 text-xs text-muted-foreground">In your basket: {cutsInCart.join(', ')}</p>
+          )}
 
           <Button
             variant={pickedInCart ? 'outline' : 'default'}
             className="mt-3 w-full h-10 font-semibold"
-            onClick={() => addToCart(product)}
-            disabled={!orderable}
+            onClick={() => addToCart(product, undefined, cutNow)}
+            disabled={!orderable || (cutting && !cutNow)}
             aria-label={`Add ${product.name} to basket`}
           >
             {pickedInCart ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {!orderable
               ? AVAILABILITY_LABEL[availability]
+              : cutting && !cutNow
+                ? 'Choose a cut'
               : availability === 'preorder'
                 ? 'Reserve yours'
                 : pickedInCart ? 'Add more' : 'Add to basket'}

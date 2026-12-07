@@ -34,6 +34,7 @@ interface OrderItem {
   cgst_amount: number;
   sgst_amount: number;
   igst_amount: number;
+  cut_note?: string | null;
 }
 
 interface EditableItem {
@@ -47,6 +48,8 @@ interface EditableItem {
   gst_type: string;
   gst_rate: number;
   vendor_id: string | null;
+  // How the customer wants it cut (chicken), shown on the invoice and the vendor's PO.
+  cut_note?: string;
   _removed?: boolean;
 }
 
@@ -157,6 +160,7 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
             gst_type: oi.gst_type,
             gst_rate: Number(oi.gst_rate),
             vendor_id: finalVendorId,
+            cut_note: oi.cut_note || '',
           };
         })
       );
@@ -284,6 +288,12 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
             ...next[i],
             product_id: product.id,
             product_name: product.name,
+            // Unit items with a minimum (eggs: 12) start there; any whole number can still be entered.
+            quantity: (() => {
+              const q = Number(next[i].quantity) || 1;
+              const unitMin = (product as any).pricing_model === 'unit_based' ? Number((product as any).min_order_qty) || 0 : 0;
+              return unitMin > 1 && q <= 1 ? unitMin : q;
+            })(),
             unit_price: Number(product.price),
             vendor_cost: finalVendorCost,
             ...resolveGst(product as any, categories as any),
@@ -350,6 +360,7 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
             product_name: item.product_name,
             quantity: item.quantity,
             unit_price: item.unit_price,
+            cut_note: (item.cut_note || '').trim() || null,
             vendor_cost: item.vendor_cost || null,
             vendor_id: item.vendor_id || null,
             total_price: gst.total,
@@ -376,6 +387,7 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
             product_name: item.product_name,
             quantity: item.quantity,
             unit_price: item.unit_price,
+            cut_note: (item.cut_note || '').trim() || null,
             vendor_cost: item.vendor_cost || null,
             vendor_id: item.vendor_id || null,
             total_price: gst.total,
@@ -551,6 +563,14 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
                                   </SelectContent>
                                 </Select>
                               )}
+                              <Input
+                                value={item.cut_note || ''}
+                                onChange={(e) => updateItem(idx, 'cut_note', e.target.value)}
+                                placeholder="Cut (e.g. Curry cut)"
+                                maxLength={200}
+                                aria-label={`How to cut ${item.product_name || 'this item'}`}
+                                className="mt-1 h-7 text-xs"
+                              />
                             </TableCell>
                             <TableCell>
                               <Select

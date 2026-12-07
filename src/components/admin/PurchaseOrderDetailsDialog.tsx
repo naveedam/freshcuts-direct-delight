@@ -329,6 +329,9 @@ export function PurchaseOrderDetailsDialog({ purchaseOrder, onClose }: PurchaseO
                         <TableRow key={item.id}>
                           <TableCell className="font-medium">
                             {item.product_name}
+                            {(item as any).cut_note && (
+                              <span className="block text-xs font-semibold text-primary">{(item as any).cut_note}</span>
+                            )}
                             {(() => {
                               const o = orderOfLine(item.id);
                               return (

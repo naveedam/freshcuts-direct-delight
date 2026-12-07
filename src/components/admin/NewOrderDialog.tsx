@@ -34,6 +34,8 @@ interface OrderLineItem {
   gst_type: string;
   gst_rate: number;
   vendor_id: string | null;
+  // How the customer wants it cut (chicken), shown on the invoice and the vendor's PO.
+  cut_note?: string;
   is_custom?: boolean;
   unit_type?: 'weight_based' | 'unit_based';
   category?: string;
@@ -346,7 +348,12 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
       updated[index] = {
         product_id: product.id,
         product_name: product.name,
-        quantity: lineItems[index].quantity || 1,
+        // Unit items with a minimum (eggs: 12) start there; any whole number can still be entered.
+        quantity: (() => {
+          const q = lineItems[index].quantity || 1;
+          const unitMin = (product as any).pricing_model === 'unit_based' ? Number((product as any).min_order_qty) || 0 : 0;
+          return unitMin > 1 && q <= 1 ? unitMin : q;
+        })(),
         // Seafood takes the delivery day's selling price from the sheet.
         unit_price: seafoodPriceFor(product)?.selling ?? product.price,
         vendor_cost: resolvedVendorCost,
@@ -533,6 +540,7 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
             product_name: item.product_name,
             quantity: item.quantity,
             unit_price: item.unit_price,
+            cut_note: (item.cut_note || '').trim() || null,
             vendor_cost: item.vendor_cost || null,
             vendor_id: item.vendor_id || null,
             total_price: gst.total,
@@ -704,6 +712,16 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
                               <p className="text-[10px] text-amber-700 mt-0.5">No seafood price for {deliveryDate}</p>
                             ) : null;
                           })()}
+                          {item.product_name && (
+                            <Input
+                              value={item.cut_note || ''}
+                              onChange={(e) => updateLineItem(index, 'cut_note', e.target.value)}
+                              placeholder="Cut (e.g. Curry cut)"
+                              maxLength={200}
+                              aria-label={`How to cut ${item.product_name}`}
+                              className="mt-1 h-7 text-xs"
+                            />
+                          )}
                         </TableCell>
                         <TableCell>
                           <Select

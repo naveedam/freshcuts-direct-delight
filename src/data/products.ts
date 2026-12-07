@@ -99,7 +99,7 @@ export const products: Product[] = [
   },
   {
     id: 'poultry-2',
-    name: 'Chicken Breast Fillets',
+    name: 'Chicken Breast Boneless',
     description: 'Boneless, skinless chicken breasts. Lean and versatile.',
     price: 9.99,
     category: 'poultry',

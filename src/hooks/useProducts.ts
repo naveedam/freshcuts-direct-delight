@@ -21,6 +21,10 @@ const mapDbProduct = (dbProduct: any): Product => ({
   isOrderable: dbProduct.is_orderable ?? true,
   preorderEnabled: !!dbProduct.preorder_enabled,
   isActive: dbProduct.is_active ?? true,
+  minOrderQty: dbProduct.min_order_qty ?? null,
+  orderStep: dbProduct.order_step ?? null,
+  cutOptions: Array.isArray(dbProduct.cut_options) && dbProduct.cut_options.length ? dbProduct.cut_options : null,
+  customCut: !!dbProduct.custom_cut,
 });
 
 export function useProducts() {

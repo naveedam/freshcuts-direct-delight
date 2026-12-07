@@ -39,6 +39,14 @@ interface ProductForm {
   is_orderable: boolean;
   preorder_enabled: boolean;
   show_in_order_form: boolean;
+  // Sold by weight (per kg, 500 g steps) or by the unit (eggs), with the storefront's minimum and steps.
+  pricing_model: 'weight_based' | 'unit_based';
+  min_order_qty: string;
+  order_step: string;
+  // How customers can ask for it to be cut: the choices (comma-separated) and a "describe your
+  // own cut" box.
+  cut_options: string;
+  custom_cut: boolean;
 }
 
 // Which Rate Management tab prices a category.
@@ -67,6 +75,20 @@ const FILTERS: Record<string, { label: string; test: (p: any) => boolean }> = {
   all: { label: 'All products', test: () => true },
 };
 
+// Unit items keep their minimum and steps; weight items have none (500 g steps).
+const wholeOrNull = (v: string) => {
+  const n = Math.floor(Number(v));
+  return v.trim() !== '' && n > 0 ? n : null;
+};
+const cutList = (v: string) => [...new Set(v.split(',').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 8);
+const quantityFields = (data: ProductForm) => ({
+  ...(data.pricing_model === 'unit_based'
+    ? { pricing_model: 'unit_based', min_order_qty: wholeOrNull(data.min_order_qty), order_step: wholeOrNull(data.order_step) }
+    : { pricing_model: 'weight_based', min_order_qty: null, order_step: null }),
+  cut_options: cutList(data.cut_options).length ? cutList(data.cut_options) : null,
+  custom_cut: data.custom_cut,
+});
+
 const defaultForm: ProductForm = {
   name: '',
   description: '',
@@ -85,6 +107,11 @@ const defaultForm: ProductForm = {
   is_orderable: true,
   preorder_enabled: false,
   show_in_order_form: true,
+  pricing_model: 'weight_based',
+  min_order_qty: '',
+  order_step: '',
+  cut_options: '',
+  custom_cut: false,
 };
 
 export default function ProductsAdmin({ embedded = false }: { embedded?: boolean } = {}) {
@@ -207,7 +234,8 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
         image_url: data.image_url || null,
         hsn_code: data.hsn_code || null,
         is_processed: data.is_processed,
-        yield_multiplier: parseFloat(data.yield_multiplier) || 1.0
+        yield_multiplier: parseFloat(data.yield_multiplier) || 1.0,
+        ...quantityFields(data),
       } as any);
       if (error) throw error;
     },
@@ -241,7 +269,8 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
         image_url: data.image_url || null,
         hsn_code: data.hsn_code || null,
         is_processed: data.is_processed,
-        yield_multiplier: parseFloat(data.yield_multiplier) || 1.0
+        yield_multiplier: parseFloat(data.yield_multiplier) || 1.0,
+        ...quantityFields(data),
       } as any).eq('id', id);
       if (error) throw error;
     },
@@ -356,6 +385,11 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
       is_orderable: product.is_orderable ?? true,
       preorder_enabled: !!product.preorder_enabled,
       show_in_order_form: product.show_in_order_form ?? true,
+      pricing_model: product.pricing_model === 'unit_based' ? 'unit_based' : 'weight_based',
+      min_order_qty: product.min_order_qty != null ? String(product.min_order_qty) : '',
+      order_step: product.order_step != null ? String(product.order_step) : '',
+      cut_options: Array.isArray(product.cut_options) ? product.cut_options.join(', ') : '',
+      custom_cut: !!product.custom_cut,
     });
     setEditingId(product.id);
     setIsOpen(true);
@@ -366,6 +400,18 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
     if (!form.name) {
       toast.error('Name is required');
       return;
+    }
+    if (form.pricing_model === 'unit_based') {
+      const min = wholeOrNull(form.min_order_qty);
+      const step = wholeOrNull(form.order_step);
+      if ((form.min_order_qty.trim() && !min) || (form.order_step.trim() && !step)) {
+        toast.error('Minimum order and steps must be whole numbers above 0');
+        return;
+      }
+      if (min && step && min < step) {
+        toast.error(`Minimum order can't be below one step (${step})`);
+        return;
+      }
     }
 
     if (editingId) {
@@ -455,6 +501,82 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
                       </SelectContent>
                     </Select>
                   </div>
+                </div>
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label>Sold by</Label>
+                    <Select
+                      value={form.pricing_model}
+                      onValueChange={(v: 'weight_based' | 'unit_based') => setForm({ ...form, pricing_model: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="weight_based">Weight (per kg)</SelectItem>
+                        <SelectItem value="unit_based">Unit (per piece)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {form.pricing_model === 'unit_based' && (
+                    <>
+                      <div className="space-y-2">
+                        <Label htmlFor="min_order_qty">Minimum order</Label>
+                        <Input
+                          id="min_order_qty"
+                          type="number"
+                          min="1"
+                          step="1"
+                          inputMode="numeric"
+                          placeholder="1"
+                          value={form.min_order_qty}
+                          onChange={(e) => setForm({ ...form, min_order_qty: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="order_step">Steps of</Label>
+                        <Input
+                          id="order_step"
+                          type="number"
+                          min="1"
+                          step="1"
+                          inputMode="numeric"
+                          placeholder="1"
+                          value={form.order_step}
+                          onChange={(e) => setForm({ ...form, order_step: e.target.value })}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+                {form.pricing_model === 'unit_based' && (
+                  <p className="-mt-2 text-xs text-muted-foreground">
+                    Customers order from the minimum upwards in these steps
+                    {wholeOrNull(form.min_order_qty) && wholeOrNull(form.order_step)
+                      ? ` (${[0, 1, 2].map((k) => wholeOrNull(form.min_order_qty)! + k * wholeOrNull(form.order_step)!).join(', ')}…)`
+                      : ''}. Orders you enter in the admin can be any whole number.
+                  </p>
+                )}
+                <div className="space-y-2">
+                  <Label htmlFor="cut_options">Cut choices for customers</Label>
+                  <Input
+                    id="cut_options"
+                    value={form.cut_options}
+                    onChange={(e) => setForm({ ...form, cut_options: e.target.value })}
+                    placeholder="e.g. Whole uncut, Biryani cut, Curry cut"
+                  />
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      id="custom_cut"
+                      checked={form.custom_cut}
+                      onCheckedChange={(checked) => setForm({ ...form, custom_cut: checked })}
+                    />
+                    <Label htmlFor="custom_cut" className="font-normal">Let customers describe their own cut</Label>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Separate choices with commas. Leave empty and switched off for items that aren't cut to order.
+                    {cutList(form.cut_options).length > 0 && ` Customers will see: ${cutList(form.cut_options).join(' · ')}${form.custom_cut ? ' · their own description' : ''}.`}
+                  </p>
                 </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">

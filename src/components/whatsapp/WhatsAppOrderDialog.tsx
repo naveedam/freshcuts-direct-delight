@@ -1,3 +1,5 @@
+import { quantityRules, quantityRulesNote } from '@/lib/weight-utils';
+import { CutPicker, cutText, emptyCut, hasCutChoice, type CutChoice } from '@/components/products/CutPicker';
 import { useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -72,6 +74,7 @@ interface OrderItem {
   unit: string;
   price: number;
   category: string;
+  cut?: string | null;
 }
 
 interface WhatsAppOrderDialogProps {
@@ -84,6 +87,7 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [selectedProduct, setSelectedProduct] = useState('');
   const [quantity, setQuantity] = useState('0.5');
+  const [cut, setCut] = useState<CutChoice>(emptyCut);
   // Set once the order is saved: the dialog then shows the "Open WhatsApp" step.
   const [placed, setPlaced] = useState<{ reference: string; url: string } | null>(null);
   const { data: allProducts, isLoading: productsLoading } = useStorefrontProducts();
@@ -128,8 +132,21 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
       toast.error('Please enter a valid quantity');
       return;
     }
+    // Unit items (eggs): from the minimum, in whole steps.
+    const rules = quantityRules(product);
+    if (product.pricingModel === 'unit_based' && (qty < rules.min || (qty - rules.min) % rules.step !== 0)) {
+      toast.error(`${product.name}: ${quantityRulesNote(rules) || 'whole numbers only'}`);
+      return;
+    }
 
-    const existingIndex = orderItems.findIndex(item => item.productId === selectedProduct);
+    // Chicken: how to cut it. Each cut is its own line.
+    const cutNow = hasCutChoice(product) ? cutText(cut) : null;
+    if (hasCutChoice(product) && !cutNow) {
+      toast.error(`Choose how to cut the ${product.name}`);
+      return;
+    }
+    const existingIndex = orderItems.findIndex(item =>
+      item.productId === selectedProduct && (item.cut || '').toLowerCase() === (cutNow || '').toLowerCase());
     if (existingIndex >= 0) {
       const updated = [...orderItems];
       updated[existingIndex].quantity += qty;
@@ -139,13 +156,26 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
         productId: product.id,
         productName: product.name,
         quantity: qty,
-        unit: product.unit,
+        unit: product.pricingModel === 'unit_based' ? 'pcs' : product.unit,
         price: product.price,
         category: product.category,
+        cut: cutNow,
       }]);
     }
     setSelectedProduct('');
     setQuantity('0.5');
+    setCut(emptyCut);
+  };
+
+  // Picking a unit item (eggs) starts the quantity at its minimum.
+  const selected = products?.find(p => p.id === selectedProduct);
+  const selectedRules = selected ? quantityRules(selected) : null;
+  const unitPicked = selected?.pricingModel === 'unit_based';
+  const pickProduct = (id: string) => {
+    setSelectedProduct(id);
+    setCut(emptyCut);
+    const p = products?.find(x => x.id === id);
+    setQuantity(p?.pricingModel === 'unit_based' ? String(quantityRules(p).min) : '0.5');
   };
 
   const removeProduct = (index: number) => {
@@ -180,13 +210,13 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
         p_delivery_date: format(values.deliveryDate, 'yyyy-MM-dd'),
         p_delivery_slot: values.deliverySlot,
         p_notes: values.notes || '',
-        p_items: orderItems.map(item => ({ product_id: item.productId, quantity: item.quantity })),
+        p_items: orderItems.map(item => ({ product_id: item.productId, quantity: item.quantity, cut: item.cut || null })),
       });
       if (error) throw error;
       const reference: string = data?.reference || '';
 
       const orderItemsList = orderItems
-        .map(item => `• ${item.productName}: ${item.quantity} ${item.unit}`)
+        .map(item => `• ${item.productName}${item.cut ? ` (${item.cut})` : ''}: ${item.quantity} ${item.unit}`)
         .join('\n');
 
       const message = encodeURIComponent(
@@ -413,7 +443,7 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
                 <h3 className="font-medium text-foreground">Add Products</h3>
                 
                 <div className="flex gap-2">
-                  <Select value={selectedProduct} onValueChange={setSelectedProduct}>
+                  <Select value={selectedProduct} onValueChange={pickProduct}>
                     <SelectTrigger className="flex-1">
                       <SelectValue placeholder={productsLoading ? 'Loading...' : 'Select product'} />
                     </SelectTrigger>
@@ -429,9 +459,10 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
                   </Select>
                   <Input
                     type="number"
-                    step="0.5"
-                    min="0.5"
+                    step={unitPicked ? selectedRules!.step : 0.5}
+                    min={unitPicked ? selectedRules!.min : 0.5}
                     value={quantity}
+                    title={unitPicked ? quantityRulesNote(selectedRules!) : 'kg, in 0.5 steps'}
                     onChange={(e) => setQuantity(e.target.value)}
                     className="w-20"
                     placeholder="Qty"
@@ -441,6 +472,13 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
                   </Button>
                 </div>
 
+                {selected && hasCutChoice(selected) && (
+                  <div>
+                    <p className="text-sm text-muted-foreground">How should we cut it? Add each cut separately.</p>
+                    <CutPicker product={selected} value={cut} onChange={setCut} compact />
+                  </div>
+                )}
+
                 {orderItems.length > 0 ? (
                   <div className="rounded-md border">
                     <div className="divide-y">
@@ -448,6 +486,7 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
                         <div key={index} className="flex items-center justify-between p-3">
                           <div>
                             <p className="font-medium">{item.productName}</p>
+                            {item.cut && <p className="text-sm text-foreground">{item.cut}</p>}
                             <p className="text-sm text-muted-foreground">
                               {seafood.isHidden(item.category)
                                 ? `${item.quantity} ${item.unit} · ${seafood.message}`

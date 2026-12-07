@@ -15,6 +15,8 @@ export interface CheckoutCartItem {
     gst_rate?: number;
   };
   quantity: number;
+  // How the customer wants it cut ("Curry cut"); stored on the order line.
+  cut?: string | null;
 }
 
 /**
@@ -34,6 +36,7 @@ export interface OrderItemRow {
   cgst_amount: number;
   sgst_amount: number;
   igst_amount: number;
+  cut_note?: string | null;
 }
 
 /**
@@ -44,7 +47,7 @@ export function buildOrderItems(
   orderId: string,
   cartItems: CheckoutCartItem[],
 ): OrderItemRow[] {
-  return cartItems.map(({ product, quantity }) => {
+  return cartItems.map(({ product, quantity, cut }) => {
     const pm = product.pricingModel || 'weight_based';
     const dbQuantity = pm === 'weight_based' ? getTotalWeightKg(quantity) : quantity;
     const totalPrice = calculatePrice(product.price, quantity, pm);
@@ -63,6 +66,7 @@ export function buildOrderItems(
       cgst_amount: 0,
       sgst_amount: 0,
       igst_amount: 0,
+      ...(cut ? { cut_note: cut } : {}),
     };
   });
 }

@@ -421,8 +421,8 @@ const CheckoutPage = () => {
               </h3>
               
               <div className="space-y-4 mb-6">
-                {items.map(({ product, quantity }) => (
-                  <div key={product.id} className="flex gap-3">
+                {items.map(({ product, quantity, cut }) => (
+                  <div key={`${product.id}|${cut || ''}`} className="flex gap-3">
                     <div className="w-16 h-16 bg-muted rounded-lg overflow-hidden flex-shrink-0">
                       <img
                         src={product.image || '/placeholder.svg'}
@@ -434,6 +434,7 @@ const CheckoutPage = () => {
                       <p className="font-body font-medium text-foreground text-sm truncate">
                         {product.name}
                       </p>
+                      {cut && <p className="font-body text-xs text-foreground">{cut}</p>}
                       <p className="font-body text-xs text-muted-foreground">
                         {isWeightBased(product.pricingModel || 'weight_based') ? 'Weight' : 'Qty'}: {formatQuantityDisplay(quantity, product.pricingModel || 'weight_based')}
                       </p>

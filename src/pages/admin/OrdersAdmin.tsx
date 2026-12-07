@@ -338,6 +338,7 @@ export default function OrdersAdmin() {
         gst_type: dbGstTypeToUi(it.gst_type),
         gst_rate: Number(it.gst_rate) || 0,
         vendor_id: it.vendor_id || null,
+        cut_note: it.cut_note || '',
       }));
     setRepeatOrderPrefill({
       customerEmail: order.customer_email || '',
@@ -1341,7 +1342,7 @@ export default function OrdersAdmin() {
                       {orderItems.map((item) => (
                         <div key={item.id} className="flex justify-between text-sm">
                           <span>
-                            {item.product_name} × {item.quantity}
+                            {item.product_name}{(item as any).cut_note ? ` (${(item as any).cut_note})` : ''} × {item.quantity}
                           </span>
                           <span className="font-medium">₹{Number(item.total_price).toFixed(0)}</span>
                         </div>

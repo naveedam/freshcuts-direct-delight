@@ -17,6 +17,7 @@ interface ShareOrderItem {
   cgst_amount: number;
   sgst_amount: number;
   igst_amount: number;
+  cut_note?: string | null;
 }
 
 interface ShareOrder {
@@ -242,7 +243,12 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
               return (
                 <tr key={item.sn} style={{ pageBreakInside: 'avoid' }}>
                   <td style={{ ...tdStyle, textAlign: 'center', color: gray400, fontSize: '10px' }}>{item.sn}</td>
-                  <td style={{ ...tdStyle, fontWeight: 600, color: gray900 }}>{item.product_name}</td>
+                  <td style={{ ...tdStyle, fontWeight: 600, color: gray900 }}>
+                    {item.product_name}
+                    {item.cut_note && (
+                      <span style={{ display: 'block', fontWeight: 400, fontSize: '10px', color: gray500 }}>{item.cut_note}</span>
+                    )}
+                  </td>
                   <td style={{ ...tdStyle, fontSize: '10px', color: gray500 }}>{item.hsn_code || '—'}</td>
                   <td style={tdRight}>{
                     item.product_id && unitProductIds?.has(item.product_id)

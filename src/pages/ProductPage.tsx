@@ -9,7 +9,9 @@ import { useState } from 'react';
 import { ProductCard } from '@/components/products/ProductCard';
 import { groupBySize, sizeSiblings, splitSize } from '@/lib/size-groups';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatWeight, formatQuantityDisplay, getPriceUnitLabel, calculatePrice, isWeightBased } from '@/lib/weight-utils';
+import { formatWeight, formatQuantityDisplay, getPriceUnitLabel, calculatePrice, isWeightBased, quantityRules, quantityRulesNote } from '@/lib/weight-utils';
+import { formatRate } from '@/lib/currency';
+import { CutPicker, cutText, emptyCut, hasCutChoice, type CutChoice } from '@/components/products/CutPicker';
 import { useSeafoodStorefront } from '@/lib/seafood-rate';
 import { availabilityOf, canAddToCart, AVAILABILITY_LABEL, deliveryPlan, fmtDeliveryDate, useBusinessHours } from '@/lib/availability';
 import { SeafoodPriceNote } from '@/components/products/SeafoodPriceNote';
@@ -18,7 +20,9 @@ const ProductPage = () => {
   const { productId } = useParams<{ productId: string }>();
   const { data: product, isLoading } = useProduct(productId || '');
   const { data: relatedProductsData } = useProductsByCategory(product?.category || '');
-  const [quantity, setQuantity] = useState(1);
+  // null = the item's minimum (500 g, or 12 eggs)
+  const [picked, setPicked] = useState<number | null>(null);
+  const [cut, setCut] = useState<CutChoice>(emptyCut);
   const { addToCart } = useCart();
   const seafood = useSeafoodStorefront();
   const { data: hours } = useBusinessHours();
@@ -66,6 +70,11 @@ const ProductPage = () => {
     );
   }
 
+  const rules = quantityRules(product);
+  const quantity = picked ?? rules.min;
+  const rulesNote = quantityRulesNote(rules);
+  const cutting = hasCutChoice(product);
+  const cutNow = cutting ? cutText(cut) : null;
   const availability = availabilityOf(product);
   const plan = deliveryPlan(hours, availability === 'preorder');
 
@@ -78,8 +87,8 @@ const ProductPage = () => {
     .slice(0, 4) || [];
 
   const handleAddToCart = () => {
-    addToCart(product, quantity);
-    setQuantity(1);
+    addToCart(product, quantity, cutNow);
+    setPicked(null);
   };
 
   return (
@@ -175,7 +184,7 @@ const ProductPage = () => {
               <div className="mb-6">
                 <div className="flex items-baseline gap-2">
                   <span className="sf-display sf-num text-4xl font-extrabold text-primary">
-                    ₹{product.price.toFixed(0)}
+                    {formatRate(product.price)}
                   </span>
                   <span className="font-body text-muted-foreground">
                     {getPriceUnitLabel(product.pricingModel || 'weight_based')}
@@ -214,6 +223,17 @@ const ProductPage = () => {
               )}
             </div>
 
+            {/* How to cut it (chicken): pick a cut, add, then pick the next cut for another line */}
+            {cutting && (
+              <div className="mb-6 max-w-md">
+                <p className="font-body font-medium text-foreground mb-2">How should we cut it?</p>
+                <CutPicker product={product} value={cut} onChange={setCut} />
+                <p className="font-body text-xs text-muted-foreground mt-2">
+                  Want more than one cut? Add each cut with its own weight.
+                </p>
+              </div>
+            )}
+
             {/* Quantity Selector */}
             <div className="flex items-center gap-4 mb-6">
               <span className="font-body font-medium text-foreground">
@@ -223,8 +243,8 @@ const ProductPage = () => {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  disabled={quantity <= 1}
+                  onClick={() => setPicked(Math.max(rules.min, quantity - rules.step))}
+                  disabled={quantity <= rules.min}
                 >
                   <Minus className="h-4 w-4" />
                 </Button>
@@ -234,7 +254,7 @@ const ProductPage = () => {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setQuantity(quantity + 1)}
+                  onClick={() => setPicked(quantity + rules.step)}
                 >
                   <Plus className="h-4 w-4" />
                 </Button>
@@ -244,6 +264,9 @@ const ProductPage = () => {
                   (multiples of 500g)
                 </span>
               )}
+              {rulesNote && (
+                <span className="font-body text-sm text-muted-foreground">({rulesNote})</span>
+              )}
             </div>
 
             {/* Add to Cart */}
@@ -252,10 +275,12 @@ const ProductPage = () => {
               size="xl" 
               className="w-full md:w-auto mb-8"
               onClick={handleAddToCart}
-              disabled={!canAddToCart(availability)}
+              disabled={!canAddToCart(availability) || (cutting && !cutNow)}
             >
               <ShoppingCart className="h-5 w-5" />
-              {`${availability === 'preorder' ? 'Pre-order' : 'Add to Cart'} - ₹${calculatePrice(product.price, quantity, product.pricingModel || 'weight_based').toFixed(0)}`}
+              {cutting && !cutNow
+                ? 'Choose a cut'
+                : `${availability === 'preorder' ? 'Pre-order' : 'Add to Cart'} - ₹${calculatePrice(product.price, quantity, product.pricingModel || 'weight_based').toFixed(0)}`}
             </Button>
 
             {/* Features */}

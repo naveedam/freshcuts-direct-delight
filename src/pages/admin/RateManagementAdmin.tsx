@@ -30,7 +30,7 @@ export const CHICKEN_PRODUCTS = [
   'Chicken Skin Out', 'Chicken With Skin', 'Chicken Drumstick Skin Out', 'Chicken Drumstick With Skin',
   'Chicken Leg & Thigh Skin Out', 'Chicken Leg & Thigh With Skin', 'Chicken Lollipop Skin Out',
   'Chicken Lollipop With Skin', 'Chicken Wings Skin Out', 'Chicken Wings With Skin', 'Chicken Minced',
-  'Chicken Breast Fillet', 'Chicken Thigh Boneless', 'Chicken Boneless With Skin',
+  'Chicken Breast Boneless', 'Chicken Thigh Boneless', 'Chicken Boneless With Skin',
 ];
 
 // One screen for every purchase and selling price: Chicken, Mutton, Seafood and Other Products,
