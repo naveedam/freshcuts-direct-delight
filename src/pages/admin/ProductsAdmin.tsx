@@ -280,6 +280,8 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'products'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      // Rate Management's chicken columns show product names
+      queryClient.invalidateQueries({ queryKey: ['chicken-cuts'] });
       toast.success('Product updated successfully');
       resetForm();
     },

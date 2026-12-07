@@ -66,7 +66,14 @@ export function useChickenCuts() {
     queryFn: async () => {
       const { data, error } = await supabase.from('chicken_cuts').select('*').order('sort_order');
       if (error) throw error;
-      return (data || []) as any[];
+      // A cut linked to a product shows the product's current name, so renaming a product in
+      // Products renames its column here too.
+      const cuts = (data || []) as any[];
+      const ids = [...new Set(cuts.map((c) => c.product_id).filter(Boolean))];
+      if (!ids.length) return cuts;
+      const { data: prods } = await supabase.from('products').select('id, name').in('id', ids);
+      const nameOf = new Map((prods || []).map((p: any) => [p.id, String(p.name || '').trim()]));
+      return cuts.map((c) => (c.product_id && nameOf.get(c.product_id) ? { ...c, name: nameOf.get(c.product_id) } : c));
     },
     staleTime: 60 * 1000,
   });
