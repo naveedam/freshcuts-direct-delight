@@ -42,7 +42,7 @@ const sanitizeInput = (input: string): string => {
 };
 
 const CheckoutPage = () => {
-  const { items, totalPrice, provisionalTotalPrice, hasUnpricedItems, clearCart } = useCart();
+  const { items, totalPrice, provisionalTotalPrice, hasUnpricedItems, clearCart, linesNeedingCut } = useCart();
   const seafood = useSeafoodStorefront();
   const { data: hours } = useBusinessHours();
   // Delivery date shown before ordering; recomputed with fresh stock when the order is placed.
@@ -187,7 +187,8 @@ const CheckoutPage = () => {
     }
   };
 
-  if (items.length === 0 && step !== 'confirmation') {
+  // Every chicken line needs its cut, chosen in the basket.
+  if ((items.length === 0 || linesNeedingCut.length > 0) && step !== 'confirmation') {
     navigate('/cart');
     return null;
   }
@@ -421,8 +422,8 @@ const CheckoutPage = () => {
               </h3>
               
               <div className="space-y-4 mb-6">
-                {items.map(({ product, quantity, cut }) => (
-                  <div key={`${product.id}|${cut || ''}`} className="flex gap-3">
+                {items.map(({ lineId, product, quantity, cut, note }) => (
+                  <div key={lineId} className="flex gap-3">
                     <div className="w-16 h-16 bg-muted rounded-lg overflow-hidden flex-shrink-0">
                       <img
                         src={product.image || '/placeholder.svg'}
@@ -434,7 +435,12 @@ const CheckoutPage = () => {
                       <p className="font-body font-medium text-foreground text-sm truncate">
                         {product.name}
                       </p>
-                      {cut && <p className="font-body text-xs text-foreground">{cut}</p>}
+                      {cut && cut !== 'Other' && <p className="font-body text-xs text-foreground">{cut}</p>}
+                      {note?.trim() && (
+                        <p className={`font-body text-xs ${cut === 'Other' ? 'text-foreground' : 'text-muted-foreground'}`}>
+                          {cut === 'Other' ? note.trim() : `Note: ${note.trim()}`}
+                        </p>
+                      )}
                       <p className="font-body text-xs text-muted-foreground">
                         {isWeightBased(product.pricingModel || 'weight_based') ? 'Weight' : 'Qty'}: {formatQuantityDisplay(quantity, product.pricingModel || 'weight_based')}
                       </p>

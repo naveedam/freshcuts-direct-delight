@@ -123,7 +123,7 @@ export function HomeHero() {
             Fresh chicken, mutton and fish for your apartment
           </h1>
           <p className="mt-5 text-base md:text-lg leading-relaxed text-muted-foreground max-w-[34rem]">
-            Rates are set every morning. Meat and fish are sold in 500 g steps, and you pay for what they actually weigh.
+            Rates are set every morning. Meat and fish are sold by weight, and you pay for what they actually weigh.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
             <a

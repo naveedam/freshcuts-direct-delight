@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Switch } from '@/components/ui/switch';
+import { quantityRules, formatWeight } from '@/lib/weight-utils';
 import { Plus, Pencil, Trash2, Loader2, Upload, Image as ImageIcon, X, Search, RotateCcw, ExternalLink, Minimize2 } from 'lucide-react';
 import { uploadProductImage, optimiseExistingImages } from '@/lib/image-optimize';
 import { Badge } from '@/components/ui/badge';
@@ -81,10 +82,12 @@ const wholeOrNull = (v: string) => {
   return v.trim() !== '' && n > 0 ? n : null;
 };
 const cutList = (v: string) => [...new Set(v.split(',').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 8);
+// Minimum and steps: grams for weight items (empty = from 1 kg in 50 g steps), a count for unit
+// items (empty = 1).
 const quantityFields = (data: ProductForm) => ({
-  ...(data.pricing_model === 'unit_based'
-    ? { pricing_model: 'unit_based', min_order_qty: wholeOrNull(data.min_order_qty), order_step: wholeOrNull(data.order_step) }
-    : { pricing_model: 'weight_based', min_order_qty: null, order_step: null }),
+  pricing_model: data.pricing_model,
+  min_order_qty: wholeOrNull(data.min_order_qty),
+  order_step: wholeOrNull(data.order_step),
   cut_options: cutList(data.cut_options).length ? cutList(data.cut_options) : null,
   custom_cut: data.custom_cut,
 });
@@ -401,7 +404,7 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
       toast.error('Name is required');
       return;
     }
-    if (form.pricing_model === 'unit_based') {
+    {
       const min = wholeOrNull(form.min_order_qty);
       const step = wholeOrNull(form.order_step);
       if ((form.min_order_qty.trim() && !min) || (form.order_step.trim() && !step)) {
@@ -409,7 +412,7 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
         return;
       }
       if (min && step && min < step) {
-        toast.error(`Minimum order can't be below one step (${step})`);
+        toast.error(`Minimum order can't be below one step (${form.pricing_model === 'unit_based' ? step : `${step} g`})`);
         return;
       }
     }
@@ -507,7 +510,9 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
                     <Label>Sold by</Label>
                     <Select
                       value={form.pricing_model}
-                      onValueChange={(v: 'weight_based' | 'unit_based') => setForm({ ...form, pricing_model: v })}
+                      onValueChange={(v: 'weight_based' | 'unit_based') =>
+                        // grams and counts don't carry over between the two
+                        setForm({ ...form, pricing_model: v, ...(v !== form.pricing_model ? { min_order_qty: '', order_step: '' } : {}) })}
                     >
                       <SelectTrigger>
                         <SelectValue />
@@ -518,30 +523,30 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
                       </SelectContent>
                     </Select>
                   </div>
-                  {form.pricing_model === 'unit_based' && (
+                  {(
                     <>
                       <div className="space-y-2">
-                        <Label htmlFor="min_order_qty">Minimum order</Label>
+                        <Label htmlFor="min_order_qty">Minimum order{form.pricing_model === 'unit_based' ? '' : ' (g)'}</Label>
                         <Input
                           id="min_order_qty"
                           type="number"
                           min="1"
                           step="1"
                           inputMode="numeric"
-                          placeholder="1"
+                          placeholder={form.pricing_model === 'unit_based' ? '1' : '1000'}
                           value={form.min_order_qty}
                           onChange={(e) => setForm({ ...form, min_order_qty: e.target.value })}
                         />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="order_step">Steps of</Label>
+                        <Label htmlFor="order_step">Steps of{form.pricing_model === 'unit_based' ? '' : ' (g)'}</Label>
                         <Input
                           id="order_step"
                           type="number"
                           min="1"
                           step="1"
                           inputMode="numeric"
-                          placeholder="1"
+                          placeholder={form.pricing_model === 'unit_based' ? '1' : '50'}
                           value={form.order_step}
                           onChange={(e) => setForm({ ...form, order_step: e.target.value })}
                         />
@@ -549,14 +554,20 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
                     </>
                   )}
                 </div>
-                {form.pricing_model === 'unit_based' && (
-                  <p className="-mt-2 text-xs text-muted-foreground">
-                    Customers order from the minimum upwards in these steps
-                    {wholeOrNull(form.min_order_qty) && wholeOrNull(form.order_step)
-                      ? ` (${[0, 1, 2].map((k) => wholeOrNull(form.min_order_qty)! + k * wholeOrNull(form.order_step)!).join(', ')}…)`
-                      : ''}. Orders you enter in the admin can be any whole number.
-                  </p>
-                )}
+                {(() => {
+                  const rules = quantityRules({
+                    pricingModel: form.pricing_model,
+                    minOrderQty: wholeOrNull(form.min_order_qty),
+                    orderStep: wholeOrNull(form.order_step),
+                  });
+                  const show = (q: number) => (rules.weight ? formatWeight(q) : String(q));
+                  return (
+                    <p className="-mt-2 text-xs text-muted-foreground">
+                      Customers can order {[0, 1, 2].map((k) => show(rules.min + k * rules.step)).join(', ')}…
+                      {' '}Orders you enter in the admin can be any amount.
+                    </p>
+                  );
+                })()}
                 <div className="space-y-2">
                   <Label htmlFor="cut_options">Cut choices for customers</Label>
                   <Input

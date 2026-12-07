@@ -1,8 +1,15 @@
 import type { PricingModel } from '@/types/product';
 
-// Weight utility functions for 500g ordering system
+// Storefront quantities.
+//   Weight items (chicken, mutton, beef, seafood): the basket quantity is in GRAMS
+//     (650 = 650 g, 1850 = 1.85 kg). From 1 kg in 50 g steps, unless the product has its own
+//     minimum and step (set in Products).
+//   Unit items (eggs): the basket quantity is a count, from the product's minimum in its steps.
 
-// Base unit is 500g - quantity 1 = 500g
+/** Weight items without their own settings: from 1 kg, in 50 g steps. */
+export const DEFAULT_WEIGHT_MIN_GRAMS = 1000;
+export const DEFAULT_WEIGHT_STEP_GRAMS = 50;
+/** What "add more" on a product card adds for weight items. */
 export const WEIGHT_UNIT_GRAMS = 500;
 
 /**
@@ -23,20 +30,12 @@ export function formatQuantityDisplay(quantity: number, pricingModel: PricingMod
 }
 
 /**
- * Format quantity to display weight (e.g., 1 = "500g", 2 = "1kg", 3 = "1.5kg")
+ * Grams for display: 650 → "650 g", 1000 → "1 kg", 1850 → "1.85 kg".
  */
-export function formatWeight(quantity: number): string {
-  const totalGrams = quantity * WEIGHT_UNIT_GRAMS;
-  
-  if (totalGrams < 1000) {
-    return `${totalGrams}g`;
-  }
-  
-  const kg = totalGrams / 1000;
-  if (kg === Math.floor(kg)) {
-    return `${kg}kg`;
-  }
-  return `${kg}kg`;
+export function formatWeight(grams: number): string {
+  const g = Math.round(grams);
+  if (g < 1000) return `${g} g`;
+  return `${Number((g / 1000).toFixed(3))} kg`;
 }
 
 /**
@@ -47,23 +46,22 @@ export function getPriceUnitLabel(pricingModel: PricingModel = 'weight_based'): 
 }
 
 /**
- * Get total weight in kg (only meaningful for weight-based)
+ * Grams to kg (what's stored on the order line).
  */
-export function getTotalWeightKg(quantity: number): number {
-  return (quantity * WEIGHT_UNIT_GRAMS) / 1000;
+export function getTotalWeightKg(grams: number): number {
+  return Math.round(grams) / 1000;
 }
 
 /**
  * Calculate price based on pricing model
- * - weight_based: price is per kg, quantity is in 500g units
- * - unit_based: price is per unit, quantity is integer count
+ * - weight_based: price is per kg, quantity is in grams
+ * - unit_based: price is per unit, quantity is a count
  */
 export function calculatePrice(pricePerUnit: number, quantity: number, pricingModel: PricingModel = 'weight_based'): number {
   if (pricingModel === 'unit_based') {
     return pricePerUnit * quantity;
   }
-  const weightInKg = getTotalWeightKg(quantity);
-  return pricePerUnit * weightInKg;
+  return pricePerUnit * getTotalWeightKg(quantity);
 }
 
 /**
@@ -75,27 +73,38 @@ export function derivePricingModel(unitType: string): PricingModel {
 }
 
 /**
- * Storefront quantity rules. Weight-based items: quantity counts 500 g steps, from 500 g.
- * Unit-based items: a whole count from the product's minimum, in its steps (eggs: 12, 18, 24…).
+ * The product's smallest quantity and steps above it (grams for weight items, a count for units).
  */
-export interface QuantityRules { min: number; step: number }
+export interface QuantityRules { min: number; step: number; weight: boolean }
 export function quantityRules(product: {
   pricingModel?: PricingModel; minOrderQty?: number | null; orderStep?: number | null;
 }): QuantityRules {
-  if ((product.pricingModel || 'weight_based') !== 'unit_based') return { min: 1, step: 1 };
-  const step = Math.max(1, Math.floor(Number(product.orderStep) || 1));
-  const min = Math.max(1, Math.floor(Number(product.minOrderQty) || step));
-  return { min, step };
+  const weight = (product.pricingModel || 'weight_based') !== 'unit_based';
+  const step = Math.max(1, Math.floor(Number(product.orderStep) || (weight ? DEFAULT_WEIGHT_STEP_GRAMS : 1)));
+  const min = Math.max(step, Math.floor(Number(product.minOrderQty) || (weight ? DEFAULT_WEIGHT_MIN_GRAMS : step)));
+  return { min, step, weight };
 }
 
 /** The nearest allowed quantity at or above q (min, min + step, min + 2·step…). */
-export function snapQuantity(q: number, { min, step }: QuantityRules): number {
+export function snapQuantity(q: number, { min, step }: Pick<QuantityRules, 'min' | 'step'>): number {
   if (!(q > min)) return min;
   return min + Math.ceil(Math.round((q - min) * 1000) / 1000 / step) * step;
 }
 
-/** "Minimum 12, in sixes" style note for unit items with rules; empty when there are none. */
+/** How much "add more" on a product card adds: one step, but at least 500 g for weight items. */
+export function addMoreAmount(rules: QuantityRules): number {
+  return rules.weight ? Math.ceil(WEIGHT_UNIT_GRAMS / rules.step) * rules.step : rules.step;
+}
+
+/**
+ * The note shown with the product: "Sold in 500 g steps", "From 1 kg, in 50 g steps",
+ * "Minimum 12, then in steps of 6". Empty for unit items with no rules.
+ */
 export function quantityRulesNote(rules: QuantityRules): string {
+  if (rules.weight) {
+    if (rules.min === rules.step) return `Sold in ${formatWeight(rules.step)} steps`;
+    return `From ${formatWeight(rules.min)}, in ${formatWeight(rules.step)} steps`;
+  }
   if (rules.min <= 1 && rules.step <= 1) return '';
   if (rules.step <= 1) return `Minimum ${rules.min}`;
   return `Minimum ${rules.min}, then in steps of ${rules.step}`;

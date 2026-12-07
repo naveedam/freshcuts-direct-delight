@@ -34,9 +34,14 @@ export interface Product {
 }
 
 export interface CartItem {
+  // Each basket line has its own id: the same chicken can be on several lines, one per cut.
+  lineId: string;
   product: Product;
   quantity: number;
+  // Chosen in the basket for items cut to order ("Curry cut", or "Other" described in the note).
   cut?: string | null;
+  // The customer's note for this line ("small pieces, no liver"), written in the basket.
+  note?: string;
 }
 
 export interface CategoryInfo {

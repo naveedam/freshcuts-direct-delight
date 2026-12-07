@@ -12,11 +12,11 @@ import type { CheckoutCartItem, AdminLineItem } from '@/lib/order-utils';
 describe('buildOrderItems (customer checkout)', () => {
   const ORDER_ID = 'order-001';
 
-  it('converts weight-based quantity from 500g units to kg', () => {
+  it('converts weight-based quantity from grams to kg', () => {
     const items: CheckoutCartItem[] = [
       {
         product: { id: 'p1', name: 'Chicken Breast', price: 600, pricingModel: 'weight_based' },
-        quantity: 3, // 3 × 500g = 1.5kg
+        quantity: 1500, // 1.5kg
       },
     ];
     const rows = buildOrderItems(ORDER_ID, items);
@@ -42,7 +42,7 @@ describe('buildOrderItems (customer checkout)', () => {
     const items: CheckoutCartItem[] = [
       {
         product: { id: 'p1', name: 'Lamb Leg', price: 800, pricingModel: 'weight_based' },
-        quantity: 2, // 1kg
+        quantity: 1000, // 1kg
       },
       {
         product: { id: 'p2', name: 'Hot Sauce', price: 150, pricingModel: 'unit_based' },
@@ -64,12 +64,29 @@ describe('buildOrderItems (customer checkout)', () => {
     expect(orderTotal).toBe(1100);
   });
 
+  it('puts the cut and the customer note on the line', () => {
+    const rows = buildOrderItems(ORDER_ID, [
+      { product: { id: 'p1', name: 'Chicken', price: 226 }, quantity: 1850, cut: 'Curry cut', note: ' small pieces ' },
+      { product: { id: 'p1', name: 'Chicken', price: 226 }, quantity: 1000 },
+    ]);
+    expect(rows[0].quantity).toBe(1.85);
+    expect(rows[0].cut_note).toBe('Curry cut · Note: small pieces');
+    expect(rows[1].cut_note).toBeUndefined();
+  });
+
+  it('an "Other" cut is the customer description', () => {
+    const rows = buildOrderItems(ORDER_ID, [
+      { product: { id: 'p1', name: 'Chicken', price: 226 }, quantity: 1000, cut: 'Other', note: '8 pieces, bone in' },
+    ]);
+    expect(rows[0].cut_note).toBe('8 pieces, bone in');
+  });
+
   it('defaults to weight_based when pricingModel is undefined', () => {
     const items: CheckoutCartItem[] = [
-      { product: { id: 'p1', name: 'Fish', price: 500 }, quantity: 2 },
+      { product: { id: 'p1', name: 'Fish', price: 500 }, quantity: 1000 },
     ];
     const rows = buildOrderItems(ORDER_ID, items);
-    expect(rows[0].quantity).toBe(1); // 2 × 500g = 1kg
+    expect(rows[0].quantity).toBe(1); // 1000 g = 1kg
     expect(rows[0].total_price).toBe(500);
   });
 
@@ -218,9 +235,9 @@ describe('calculateAdminOrderTotal', () => {
 describe('Order total integrity (E2E scenario)', () => {
   it('customer checkout: total matches sum of line item totals', () => {
     const items: CheckoutCartItem[] = [
-      { product: { id: 'p1', name: 'Mutton', price: 1200, pricingModel: 'weight_based' }, quantity: 3 },  // 1.5kg × 1200 = 1800
+      { product: { id: 'p1', name: 'Mutton', price: 1200, pricingModel: 'weight_based' }, quantity: 1500 },  // 1.5kg × 1200 = 1800
       { product: { id: 'p2', name: 'Sardines Can', price: 180, pricingModel: 'unit_based' }, quantity: 4 }, // 4 × 180 = 720
-      { product: { id: 'p3', name: 'Fresh Veg', price: 400, pricingModel: 'weight_based' }, quantity: 2 },  // 1kg × 400 = 400
+      { product: { id: 'p3', name: 'Fresh Veg', price: 400, pricingModel: 'weight_based' }, quantity: 1000 },  // 1kg × 400 = 400
     ];
 
     const rows = buildOrderItems('order-e2e', items);

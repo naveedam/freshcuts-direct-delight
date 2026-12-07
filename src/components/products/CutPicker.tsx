@@ -58,7 +58,7 @@ export function CutPicker({ product, value, onChange, compact = false }: {
             maxLength={80}
             value={value.note}
             onChange={(e) => onChange({ ...value, note: e.target.value })}
-            placeholder={options.length ? 'Another cut, or a note (e.g. with skin)' : 'Describe the cut you want'}
+            placeholder={options.length ? 'Or describe the cut you want' : 'Describe the cut you want'}
             className="h-8 w-full rounded-sm border border-input bg-card px-2.5 text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>

@@ -716,7 +716,7 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
                             <Input
                               value={item.cut_note || ''}
                               onChange={(e) => updateLineItem(index, 'cut_note', e.target.value)}
-                              placeholder="Cut (e.g. Curry cut)"
+                              placeholder="Cut or note (e.g. Curry cut)"
                               maxLength={200}
                               aria-label={`How to cut ${item.product_name}`}
                               className="mt-1 h-7 text-xs"

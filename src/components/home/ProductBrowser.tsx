@@ -7,12 +7,16 @@ import { useStorefrontProducts, type StorefrontProduct } from '@/hooks/useProduc
 import { availabilityOf, canAddToCart } from '@/lib/availability';
 import { ProductCard } from '@/components/products/ProductCard';
 import { groupBySize } from '@/lib/size-groups';
+import { storefrontRank } from '@/lib/storefront-order';
 
 type Section = { id: string; title: string | null; list: StorefrontProduct[] };
 
 function sortProducts(list: StorefrontProduct[]) {
+  // Chicken first and eggs together at the end; within each, what can be ordered now first.
   return [...list].sort((a, b) =>
-    Number(canAddToCart(availabilityOf(b))) - Number(canAddToCart(availabilityOf(a))) || a.name.localeCompare(b.name));
+    storefrontRank(a.name) - storefrontRank(b.name)
+    || Number(canAddToCart(availabilityOf(b))) - Number(canAddToCart(availabilityOf(a)))
+    || a.name.localeCompare(b.name));
 }
 
 export function ProductBrowser() {

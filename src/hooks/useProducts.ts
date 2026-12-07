@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Product } from '@/types/product';
+import { byStorefrontOrder } from '@/lib/storefront-order';
 
 // Map database products to frontend Product type
 const mapDbProduct = (dbProduct: any): Product => ({
@@ -65,7 +66,7 @@ export function useProductsByCategory(categorySlug: string) {
         .order('name');
       
       if (error) throw error;
-      return data.map(mapDbProduct);
+      return data.map(mapDbProduct).sort(byStorefrontOrder);
     },
     enabled: !!categorySlug
   });

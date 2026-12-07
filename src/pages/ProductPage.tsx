@@ -11,7 +11,8 @@ import { groupBySize, sizeSiblings, splitSize } from '@/lib/size-groups';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatWeight, formatQuantityDisplay, getPriceUnitLabel, calculatePrice, isWeightBased, quantityRules, quantityRulesNote } from '@/lib/weight-utils';
 import { formatRate } from '@/lib/currency';
-import { CutPicker, cutText, emptyCut, hasCutChoice, type CutChoice } from '@/components/products/CutPicker';
+import { QuantityStepper } from '@/components/products/QuantityStepper';
+import { needsCut } from '@/context/CartContext';
 import { useSeafoodStorefront } from '@/lib/seafood-rate';
 import { availabilityOf, canAddToCart, AVAILABILITY_LABEL, deliveryPlan, fmtDeliveryDate, useBusinessHours } from '@/lib/availability';
 import { SeafoodPriceNote } from '@/components/products/SeafoodPriceNote';
@@ -22,7 +23,6 @@ const ProductPage = () => {
   const { data: relatedProductsData } = useProductsByCategory(product?.category || '');
   // null = the item's minimum (500 g, or 12 eggs)
   const [picked, setPicked] = useState<number | null>(null);
-  const [cut, setCut] = useState<CutChoice>(emptyCut);
   const { addToCart } = useCart();
   const seafood = useSeafoodStorefront();
   const { data: hours } = useBusinessHours();
@@ -73,8 +73,7 @@ const ProductPage = () => {
   const rules = quantityRules(product);
   const quantity = picked ?? rules.min;
   const rulesNote = quantityRulesNote(rules);
-  const cutting = hasCutChoice(product);
-  const cutNow = cutting ? cutText(cut) : null;
+  const cutting = needsCut(product);
   const availability = availabilityOf(product);
   const plan = deliveryPlan(hours, availability === 'preorder');
 
@@ -87,7 +86,7 @@ const ProductPage = () => {
     .slice(0, 4) || [];
 
   const handleAddToCart = () => {
-    addToCart(product, quantity, cutNow);
+    addToCart(product, quantity);
     setPicked(null);
   };
 
@@ -223,47 +222,25 @@ const ProductPage = () => {
               )}
             </div>
 
-            {/* How to cut it (chicken): pick a cut, add, then pick the next cut for another line */}
+            {/* Cut to order (chicken): the cut is chosen in the basket */}
             {cutting && (
-              <div className="mb-6 max-w-md">
-                <p className="font-body font-medium text-foreground mb-2">How should we cut it?</p>
-                <CutPicker product={product} value={cut} onChange={setCut} />
-                <p className="font-body text-xs text-muted-foreground mt-2">
-                  Want more than one cut? Add each cut with its own weight.
-                </p>
-              </div>
+              <p className="mb-6 max-w-md font-body text-sm text-muted-foreground">
+                Cut to order: {(product.cutOptions || []).join(', ')}{product.customCut ? ', or a cut you describe' : ''}.
+                {' '}You'll choose in your basket, and can order more than one cut.
+              </p>
             )}
 
             {/* Quantity Selector */}
-            <div className="flex items-center gap-4 mb-6">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-6">
               <span className="font-body font-medium text-foreground">
                 {isWeightBased(product.pricingModel || 'weight_based') ? 'Weight:' : 'Quantity:'}
               </span>
-              <div className="flex items-center border border-border rounded-lg">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setPicked(Math.max(rules.min, quantity - rules.step))}
-                  disabled={quantity <= rules.min}
-                >
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <span className="font-body font-medium w-16 text-center">
-                  {formatQuantityDisplay(quantity, product.pricingModel || 'weight_based')}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setPicked(quantity + rules.step)}
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-              {isWeightBased(product.pricingModel || 'weight_based') && (
-                <span className="font-body text-sm text-muted-foreground">
-                  (multiples of 500g)
-                </span>
-              )}
+              <QuantityStepper
+                value={quantity}
+                rules={rules}
+                onChange={setPicked}
+                label={product.name}
+              />
               {rulesNote && (
                 <span className="font-body text-sm text-muted-foreground">({rulesNote})</span>
               )}
@@ -275,12 +252,10 @@ const ProductPage = () => {
               size="xl" 
               className="w-full md:w-auto mb-8"
               onClick={handleAddToCart}
-              disabled={!canAddToCart(availability) || (cutting && !cutNow)}
+              disabled={!canAddToCart(availability)}
             >
               <ShoppingCart className="h-5 w-5" />
-              {cutting && !cutNow
-                ? 'Choose a cut'
-                : `${availability === 'preorder' ? 'Pre-order' : 'Add to Cart'} - ₹${calculatePrice(product.price, quantity, product.pricingModel || 'weight_based').toFixed(0)}`}
+              {`${availability === 'preorder' ? 'Pre-order' : 'Add to Cart'} - ₹${calculatePrice(product.price, quantity, product.pricingModel || 'weight_based').toFixed(0)}`}
             </Button>
 
             {/* Features */}

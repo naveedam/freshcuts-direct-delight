@@ -5,12 +5,13 @@ import { useCart } from '@/context/CartContext';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { formatQuantityDisplay, getPriceUnitLabel, calculatePrice, isWeightBased, quantityRules, quantityRulesNote } from '@/lib/weight-utils';
 import { formatRate } from '@/lib/currency';
-import { cartLineKey } from '@/context/CartContext';
+import { needsCut, lineCutReady, OTHER_CUT } from '@/context/CartContext';
+import { QuantityStepper } from '@/components/products/QuantityStepper';
 import { useSeafoodStorefront } from '@/lib/seafood-rate';
 import { SeafoodPriceNote } from '@/components/products/SeafoodPriceNote';
 
 const CartPage = () => {
-  const { items, updateQuantity, removeFromCart, totalPrice, clearCart, hasUnpricedItems } = useCart();
+  const { items, updateQuantity, removeFromCart, setNote, setCut, addAnotherCut, totalPrice, clearCart, hasUnpricedItems, linesNeedingCut } = useCart();
   const seafood = useSeafoodStorefront();
   const shippingThreshold = 2000;
   const hasFreeShipping = totalPrice >= shippingThreshold;
@@ -55,10 +56,16 @@ const CartPage = () => {
           {/* Cart Items */}
           <div className="lg:col-span-2 space-y-4">
             {/* Items */}
-            {items.map(({ product, quantity, cut }) => (
+            {items.map((line) => {
+              const { lineId, product, quantity, cut, note } = line;
+              const cutting = needsCut(product);
+              const missing = cutting && !lineCutReady(line);
+              const other = cut === OTHER_CUT;
+              return (
               <div 
-                key={cartLineKey({ product, cut })}
-                className="flex gap-4 p-4 bg-card rounded-xl border border-border"
+                key={lineId}
+                id={`line-${lineId}`}
+                className={`flex flex-wrap gap-4 p-4 bg-card rounded-xl border ${missing ? 'border-primary' : 'border-border'}`}
               >
                 {/* Image */}
                 <div className="w-24 h-24 rounded-lg bg-muted overflow-hidden shrink-0">
@@ -80,9 +87,7 @@ const CartPage = () => {
                       {product.name}
                     </h3>
                   </Link>
-                  {cut ? (
-                    <p className="font-body text-sm font-medium text-foreground">{cut}</p>
-                  ) : (
+                  {!cutting && (
                     <p className="font-body text-sm text-muted-foreground capitalize">
                       {product.subCategory || product.category}
                     </p>
@@ -113,34 +118,85 @@ const CartPage = () => {
                     variant="ghost" 
                     size="icon"
                     className="text-muted-foreground hover:text-destructive"
-                    onClick={() => removeFromCart(cartLineKey({ product, cut }))}
+                    onClick={() => removeFromCart(lineId)}
+                    aria-label={`Remove ${product.name}${cut ? ` (${cut})` : ''}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
 
-                  <div className="flex items-center border border-border rounded-lg">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={() => updateQuantity(cartLineKey({ product, cut }), quantity - quantityRules(product).step)}
-                      aria-label={quantity <= quantityRules(product).min ? `Remove ${product.name}` : `Fewer ${product.name}`}
+                  <QuantityStepper
+                    value={quantity}
+                    rules={quantityRules(product)}
+                    onChange={(q) => updateQuantity(lineId, q)}
+                    onBelowMinimum={() => removeFromCart(lineId)}
+                    label={product.name}
+                    size="sm"
+                  />
+                </div>
+
+                {/* How to cut it (chicken): required before checkout */}
+                {cutting && (
+                  <fieldset className="basis-full">
+                    <legend className="mb-1.5 font-body text-sm font-medium text-foreground">
+                      How should we cut it?{' '}
+                      {missing && !other && <span className="font-normal text-primary">Please choose one</span>}
+                    </legend>
+                    <div className="flex flex-wrap gap-2">
+                      {[...(product.cutOptions || []), ...(product.customCut ? [OTHER_CUT] : [])].map((o) => {
+                        const on = cut === o;
+                        return (
+                          <button
+                            key={o}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setCut(lineId, on ? null : o)}
+                            className={`rounded-md border px-3 py-1.5 font-body text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-card text-foreground hover:border-foreground'
+                            }`}
+                          >
+                            {o === OTHER_CUT ? 'Other cut' : o}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addAnotherCut(lineId)}
+                      className="mt-2 inline-flex items-center gap-1 font-body text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                     >
-                      <Minus className="h-3 w-3" />
-                    </Button>
-                    <span className="font-body font-medium w-12 text-center text-sm">{formatQuantityDisplay(quantity, product.pricingModel || 'weight_based')}</span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={() => updateQuantity(cartLineKey({ product, cut }), quantity + quantityRules(product).step)}
-                    >
-                      <Plus className="h-3 w-3" />
-                    </Button>
-                  </div>
+                      <Plus className="h-3.5 w-3.5" /> Add another cut of {product.name}
+                    </button>
+                  </fieldset>
+                )}
+
+                {/* The customer's note for this line, sent to us with the order. With "Other cut", it
+                    describes the cut and is required. */}
+                <div className="basis-full">
+                  <label
+                    htmlFor={`note-${lineId}`}
+                    className="mb-1 block font-body text-sm font-medium text-foreground"
+                  >
+                    {other
+                      ? <>Describe the cut you want {missing && <span className="font-normal text-primary">(needed)</span>}</>
+                      : <>Note for this item <span className="font-normal text-muted-foreground">(optional)</span></>}
+                  </label>
+                  <input
+                    id={`note-${lineId}`}
+                    type="text"
+                    maxLength={120}
+                    value={note || ''}
+                    onChange={(e) => setNote(lineId, e.target.value)}
+                    placeholder={other
+                      ? 'e.g. 8 pieces, keep the bone in'
+                      : cutting
+                        ? 'e.g. small pieces, remove the fat'
+                        : 'Anything we should know about this item'}
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 font-body text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
                 </div>
               </div>
-            ))}
+              );
+            })}
 
             {/* Clear Cart */}
             <div className="pt-4">
@@ -184,12 +240,28 @@ const CartPage = () => {
                 )}
               </div>
 
-              <Link to="/checkout">
-                <Button variant="hero" size="lg" className="w-full mb-4">
-                  Proceed to Checkout
-                  <ArrowRight className="h-4 w-4 ml-2" />
-                </Button>
-              </Link>
+              {linesNeedingCut.length > 0 ? (
+                <>
+                  <p className="mb-2 font-body text-sm text-foreground" role="status">
+                    Choose how to cut {[...new Set(linesNeedingCut.map((l) => l.product.name))].join(', ')} to continue.
+                  </p>
+                  <Button
+                    variant="hero"
+                    size="lg"
+                    className="w-full mb-4"
+                    onClick={() => document.getElementById(`line-${linesNeedingCut[0].lineId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                  >
+                    Choose cuts
+                  </Button>
+                </>
+              ) : (
+                <Link to="/checkout">
+                  <Button variant="hero" size="lg" className="w-full mb-4">
+                    Proceed to Checkout
+                    <ArrowRight className="h-4 w-4 ml-2" />
+                  </Button>
+                </Link>
+              )}
 
               <Link to="/">
                 <Button variant="outline" className="w-full">

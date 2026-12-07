@@ -17,6 +17,8 @@ export interface CheckoutCartItem {
   quantity: number;
   // How the customer wants it cut ("Curry cut"); stored on the order line.
   cut?: string | null;
+  // The customer's note for this line, written in the basket.
+  note?: string;
 }
 
 /**
@@ -47,7 +49,13 @@ export function buildOrderItems(
   orderId: string,
   cartItems: CheckoutCartItem[],
 ): OrderItemRow[] {
-  return cartItems.map(({ product, quantity, cut }) => {
+  return cartItems.map(({ product, quantity, cut, note }) => {
+    // Cut and note travel together on the line ("Curry cut · Note: small pieces") to the order,
+    // invoice and the vendor's PO. "Other" cut: the note is the cut ("8 pieces, bone in").
+    const n = note?.trim() || '';
+    const cutNote = (cut === 'Other'
+      ? n
+      : [cut?.trim(), n ? `Note: ${n}` : ''].filter(Boolean).join(' · ')).slice(0, 200);
     const pm = product.pricingModel || 'weight_based';
     const dbQuantity = pm === 'weight_based' ? getTotalWeightKg(quantity) : quantity;
     const totalPrice = calculatePrice(product.price, quantity, pm);
@@ -66,7 +74,7 @@ export function buildOrderItems(
       cgst_amount: 0,
       sgst_amount: 0,
       igst_amount: 0,
-      ...(cut ? { cut_note: cut } : {}),
+      ...(cutNote ? { cut_note: cutNote } : {}),
     };
   });
 }

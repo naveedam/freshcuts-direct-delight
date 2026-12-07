@@ -86,7 +86,7 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [selectedProduct, setSelectedProduct] = useState('');
-  const [quantity, setQuantity] = useState('0.5');
+  const [quantity, setQuantity] = useState('1');
   const [cut, setCut] = useState<CutChoice>(emptyCut);
   // Set once the order is saved: the dialog then shows the "Open WhatsApp" step.
   const [placed, setPlaced] = useState<{ reference: string; url: string } | null>(null);
@@ -132,9 +132,11 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
       toast.error('Please enter a valid quantity');
       return;
     }
-    // Unit items (eggs): from the minimum, in whole steps.
+    // From the product's minimum, in its steps: kg typed for weight items (chicken from 1 kg in
+    // 50 g steps), a count for unit items (eggs from 12 in sixes).
     const rules = quantityRules(product);
-    if (product.pricingModel === 'unit_based' && (qty < rules.min || (qty - rules.min) % rules.step !== 0)) {
+    const amount = rules.weight ? Math.round(qty * 1000) : qty;
+    if (amount < rules.min || Math.abs((amount - rules.min) % rules.step) > 0.0001) {
       toast.error(`${product.name}: ${quantityRulesNote(rules) || 'whole numbers only'}`);
       return;
     }
@@ -163,7 +165,7 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
       }]);
     }
     setSelectedProduct('');
-    setQuantity('0.5');
+    setQuantity('1');
     setCut(emptyCut);
   };
 
@@ -175,7 +177,8 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
     setSelectedProduct(id);
     setCut(emptyCut);
     const p = products?.find(x => x.id === id);
-    setQuantity(p?.pricingModel === 'unit_based' ? String(quantityRules(p).min) : '0.5');
+    const pr = p ? quantityRules(p) : null;
+    setQuantity(!pr ? '1' : pr.weight ? String(pr.min / 1000) : String(pr.min));
   };
 
   const removeProduct = (index: number) => {
@@ -459,10 +462,10 @@ export function WhatsAppOrderDialog({ open, onOpenChange }: WhatsAppOrderDialogP
                   </Select>
                   <Input
                     type="number"
-                    step={unitPicked ? selectedRules!.step : 0.5}
-                    min={unitPicked ? selectedRules!.min : 0.5}
+                    step={!selectedRules ? 0.05 : selectedRules.weight ? selectedRules.step / 1000 : selectedRules.step}
+                    min={!selectedRules ? 1 : selectedRules.weight ? selectedRules.min / 1000 : selectedRules.min}
                     value={quantity}
-                    title={unitPicked ? quantityRulesNote(selectedRules!) : 'kg, in 0.5 steps'}
+                    title={selectedRules ? quantityRulesNote(selectedRules) : 'kg'}
                     onChange={(e) => setQuantity(e.target.value)}
                     className="w-20"
                     placeholder="Qty"
