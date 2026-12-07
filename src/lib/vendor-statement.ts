@@ -213,12 +213,18 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
   const paidByPO = new Map<string, number>();
   allPOs.forEach((po) => paidByPO.set(po.id, Number(po.paid_amount) || 0));
 
-  // Which products are sold by the piece (for the quantity unit and totals).
+  // Which products are sold by the piece (for the quantity unit and totals), and each product's current
+  // name: order lines keep the name from when the order was placed, so a product renamed since would
+  // otherwise appear twice (e.g. "Chicken Skin Out" and "Chicken - Skin out").
   const pieceProducts = new Set<string>();
+  const currentName = new Map<string, string>();
   const productIds = [...new Set(live.map((i) => i.product_id).filter(Boolean))] as string[];
   for (const part of chunk(productIds, 150)) {
-    const { data } = await db.from('products').select('id, pricing_model').in('id', part);
-    (data || []).forEach((p: any) => { if (p.pricing_model === 'unit_based') pieceProducts.add(p.id); });
+    const { data } = await db.from('products').select('id, name, pricing_model').in('id', part);
+    (data || []).forEach((p: any) => {
+      if (p.pricing_model === 'unit_based') pieceProducts.add(p.id);
+      if (p.name && String(p.name).trim()) currentName.set(p.id, String(p.name).trim());
+    });
   }
 
   // Build statement lines.
@@ -244,7 +250,7 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
       date: istDate(o.created_at),
       apartment: (o.building_name || o.shipping_address || '').trim(),
       flat: (o.flat_number || '').trim(),
-      item: oi.product_name, qty, unit: oi.product_id && pieceProducts.has(oi.product_id) ? 'pcs' : 'kg', rate, amount,
+      item: (oi.product_id && currentName.get(oi.product_id)) || oi.product_name, qty, unit: oi.product_id && pieceProducts.has(oi.product_id) ? 'pcs' : 'kg', rate, amount,
       invoice: o.invoice_number || null,
       weightFinalized: !!o.weight_finalized,
       po: poInfo, status,
