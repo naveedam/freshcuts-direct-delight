@@ -712,15 +712,9 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
                               <p className="text-[10px] text-amber-700 mt-0.5">No seafood price for {deliveryDate}</p>
                             ) : null;
                           })()}
-                          {item.product_name && (
-                            <Input
-                              value={item.cut_note || ''}
-                              onChange={(e) => updateLineItem(index, 'cut_note', e.target.value)}
-                              placeholder="Cut or note (e.g. Curry cut)"
-                              maxLength={200}
-                              aria-label={`How to cut ${item.product_name}`}
-                              className="mt-1 h-7 text-xs"
-                            />
+                          {/* A customer's cut carries over on Repeat Order; it isn't entered here */}
+                          {item.cut_note && (
+                            <p className="mt-1 text-xs font-medium text-primary">{item.cut_note}</p>
                           )}
                         </TableCell>
                         <TableCell>

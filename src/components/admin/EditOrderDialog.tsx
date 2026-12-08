@@ -563,14 +563,10 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
                                   </SelectContent>
                                 </Select>
                               )}
-                              <Input
-                                value={item.cut_note || ''}
-                                onChange={(e) => updateItem(idx, 'cut_note', e.target.value)}
-                                placeholder="Cut or note (e.g. Curry cut)"
-                                maxLength={200}
-                                aria-label={`How to cut ${item.product_name || 'this item'}`}
-                                className="mt-1 h-7 text-xs"
-                              />
+                              {/* The cut the customer chose online; shown, not edited */}
+                              {item.cut_note && (
+                                <p className="mt-1 text-xs font-medium text-primary">{item.cut_note}</p>
+                              )}
                             </TableCell>
                             <TableCell>
                               <Select

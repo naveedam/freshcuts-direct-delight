@@ -143,8 +143,10 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
 
     // Styles
     // Fresh Cuts Daily colours and fonts, as on the website and logo.
-    const font = "'Source Sans 3', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif";
-    const headingFont = "'Playfair Display', Georgia, serif";
+    // The bundled 'Invoice Sans' (Source Sans 3) is embedded in the image; the heading uses Georgia, a
+    // system font, so neither depends on downloading web fonts when the image is made.
+    const font = "'Invoice Sans', 'Segoe UI', Arial, sans-serif";
+    const headingFont = "Georgia, 'Times New Roman', serif";
     const brand = '#6D281A';      // logo brown: headings, rules, labels
     const brandDeep = '#8B1818';  // website red: the Total band
     const gold = '#D9A520';       // website gold: thin accent under the header
@@ -177,7 +179,7 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <img src={LOGO_PNG_DATA_URL} alt="Fresh Cuts Daily" style={{ height: '64px', width: 'auto', display: 'block' }} />
             <div>
-            <p style={{ fontSize: '18px', fontWeight: 700, color: brand, margin: 0, fontFamily: headingFont }}>{business.business_name}</p>
+            <p style={{ fontSize: '18px', fontWeight: 700, color: brand, margin: 0, fontFamily: headingFont, whiteSpace: 'nowrap' }}>{business.business_name}</p>
             {business.gstin && <p style={{ fontSize: '9px', color: gray700, margin: '2px 0 0', fontWeight: 600 }}>GSTIN: {business.gstin}</p>}
             <p style={{ fontSize: '9px', color: gray500, margin: '1px 0 0' }}>
               {[business.address, business.city, business.postal_code].filter(Boolean).join(', ')}
@@ -185,13 +187,14 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
             </p>
             </div>
           </div>
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ textAlign: 'right', flexShrink: 0 }}>
             <span style={{
+              display: 'inline-block', whiteSpace: 'nowrap',
               fontSize: '10px', fontWeight: 700, color: brand,
               border: `1.5px solid ${brand}`, padding: '2px 10px',
               borderRadius: '2px', letterSpacing: '0.5px',
             }}>TAX INVOICE</span>
-            <p style={{ fontSize: '9px', color: gray500, margin: '4px 0 0', lineHeight: '1.5' }}>
+            <p style={{ fontSize: '9px', color: gray500, margin: '4px 0 0', lineHeight: '1.5', whiteSpace: 'nowrap' }}>
               No: <strong style={{ color: gray900 }}>{invoiceNum}</strong><br />
               Date: <strong style={{ color: gray900 }}>{invoiceDate}</strong>
             </p>
@@ -336,7 +339,7 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
             <p style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase', color: brand, letterSpacing: '0.5px', margin: '0 0 4px' }}>Invoice Total</p>
             <div style={{ fontSize: '10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
-                <span>Sub Total</span><span style={{ fontWeight: 600 }}>{formatRate(subtotal)}</span>
+                <span style={{ whiteSpace: 'nowrap' }}>Sub Total</span><span style={{ fontWeight: 600 }}>{formatRate(subtotal)}</span>
               </div>
               {hasTax && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
@@ -350,7 +353,7 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
               )}
               {Math.abs(roundOff) >= 0.01 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray500 }}>
-                  <span>Round off</span>
+                  <span style={{ whiteSpace: 'nowrap' }}>Round off</span>
                   <span>{roundOff > 0 ? '+' : '−'}₹{Math.abs(roundOff).toFixed(2)}</span>
                 </div>
               )}

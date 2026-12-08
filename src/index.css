@@ -106,6 +106,13 @@
     --font-body: 'Archivo', system-ui, sans-serif;
     font-family: var(--font-body);
   }
+  /* Invoices: a bundled copy of Source Sans 3, so the invoice image never falls back to a wider font */
+  @font-face {
+    font-family: 'Invoice Sans';
+    src: url('/fonts/invoice-SourceSans3.woff') format('woff');
+    font-weight: 200 900;
+    font-display: block;
+  }
   /* Headings and prices: Archivo condensed, like shop signage (storefront and admin) */
   h1, h2, h3, .sf-display {
     font-family: var(--font-heading);

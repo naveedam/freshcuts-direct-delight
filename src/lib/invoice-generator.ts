@@ -17,6 +17,7 @@ export async function getInvoiceHtml(orderId: string): Promise<string> {
  */
 export async function generatePdfFromElement(element: HTMLElement): Promise<Blob> {
   const html2pdf = (await import('html2pdf.js')).default;
+  try { await document.fonts.load("600 11px 'Invoice Sans'"); await document.fonts.ready; } catch { /* still render */ }
   const pdfBlob: Blob = await html2pdf()
     .from(element)
     .set({
@@ -33,15 +34,28 @@ export async function generatePdfFromElement(element: HTMLElement): Promise<Blob
 /**
  * Generate a PNG image from a pre-rendered DOM element (InvoiceShareView).
  */
-// Font CSS is embedded once and reused — re-downloading fonts on every render was the main slowdown.
+// The invoice's own font (bundled in /fonts) is embedded once and reused. We don't let the library
+// collect fonts from the whole site: since the site's fonts grew, that step could fail silently, and the
+// image then fell back to a wider font, so labels wrapped and overlapped.
 let fontEmbedCssPromise: Promise<string> | null = null;
 
+async function invoiceFontCss(): Promise<string> {
+  const res = await fetch('/fonts/invoice-SourceSans3.woff');
+  if (!res.ok) throw new Error('Invoice font not found');
+  const buf = new Uint8Array(await res.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return `@font-face{font-family:'Invoice Sans';src:url(data:font/woff;base64,${btoa(bin)}) format('woff');font-weight:200 900;}`;
+}
+
 export async function generateImageFromElement(element: HTMLElement): Promise<Blob> {
-  const { toJpeg, getFontEmbedCSS } = await import('html-to-image');
+  const { toJpeg } = await import('html-to-image');
   if (!fontEmbedCssPromise) {
-    fontEmbedCssPromise = getFontEmbedCSS(element).catch(() => '');
+    fontEmbedCssPromise = invoiceFontCss().catch(() => '');
   }
   const fontEmbedCSS = await fontEmbedCssPromise;
+  // The page lays the invoice out with the same font before the picture is taken.
+  try { await document.fonts.load("600 11px 'Invoice Sans'"); await document.fonts.ready; } catch { /* still render */ }
   // JPEG at 2x: sharp on WhatsApp, ~5-10x smaller/faster than PNG at 3x
   const dataUrl = await toJpeg(element, {
     quality: 0.9,
