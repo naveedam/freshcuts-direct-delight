@@ -1,6 +1,6 @@
 import brandLogo from '@/assets/fresh-cuts-daily-logo-light.svg';
 import brandIcon from '@/assets/fresh-cuts-daily-icon.svg';
-import { LayoutDashboard, Package, ShoppingCart, FileText, LogOut, Home, Building2, Truck, Receipt, BarChart3, Users, Upload, CalendarDays, Route, Tags, MessageSquare } from 'lucide-react';
+import { LayoutDashboard, Package, ShoppingCart, FileText, LogOut, Home, Building2, Truck, Receipt, BarChart3, Users, Upload, CalendarDays, Route, Tags, MessageSquare, UserX } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
@@ -25,6 +25,7 @@ const menuItems = [
   { title: "Rate Management", url: '/admin/rates', icon: Tags },
   { title: 'Bulk Upload', url: '/admin/products/bulk-upload', icon: Upload },
   { title: 'Orders', url: '/admin/orders', icon: ShoppingCart },
+  { title: 'Customers Not Ordering', url: '/admin/customers-not-ordering', icon: UserX },
   { title: 'Vendor Management', url: '/admin/vendors', icon: Users },
   { title: 'Shipping', url: '/admin/shipping', icon: Truck },
   { title: 'Delivery Runs', url: '/admin/delivery-runs', icon: Route },

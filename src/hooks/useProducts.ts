@@ -4,7 +4,7 @@ import { Product } from '@/types/product';
 import { byStorefrontOrder } from '@/lib/storefront-order';
 
 // Map database products to frontend Product type
-const mapDbProduct = (dbProduct: any): Product => ({
+export const mapDbProduct = (dbProduct: any): Product => ({
   id: dbProduct.id,
   name: dbProduct.name,
   description: dbProduct.description || '',

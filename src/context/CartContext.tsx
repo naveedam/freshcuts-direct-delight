@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { mapDbProduct } from '@/hooks/useProducts';
 import { Product, CartItem } from '@/types/product';
 import { toast } from 'sonner';
 import { calculatePrice, quantityRules, snapQuantity, addMoreAmount } from '@/lib/weight-utils';
@@ -47,8 +49,82 @@ const newLineId = () => `l${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+// The basket is kept in this browser, so it survives a refresh, a new tab or a typed link, until the
+// order is placed or the basket is cleared. A basket untouched for 3 days starts empty. Prices change
+// daily, so each saved item is refreshed from the product list when the site opens.
+const BASKET_KEY = 'fc-basket-v1';
+const BASKET_MAX_AGE = 3 * 24 * 60 * 60 * 1000;
+
+function readBasket(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(BASKET_KEY);
+    if (!raw) return [];
+    const saved = JSON.parse(raw);
+    if (!saved || !Array.isArray(saved.items) || Date.now() - Number(saved.savedAt) > BASKET_MAX_AGE) {
+      localStorage.removeItem(BASKET_KEY);
+      return [];
+    }
+    return saved.items.filter((i: any) => i && i.lineId && i.product?.id && Number(i.quantity) > 0);
+  } catch {
+    return [];
+  }
+}
+
+function writeBasket(items: CartItem[]) {
+  try {
+    if (items.length) localStorage.setItem(BASKET_KEY, JSON.stringify({ savedAt: Date.now(), items }));
+    else localStorage.removeItem(BASKET_KEY);
+  } catch { /* storage unavailable (private mode): the basket still works until the page closes */ }
+}
+
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [items, setItems] = useState<CartItem[]>(readBasket);
+  const fromOtherTab = useRef(false);
+
+  // Save every change; skip echoing back a change that came from another tab.
+  useEffect(() => {
+    if (fromOtherTab.current) { fromOtherTab.current = false; return; }
+    writeBasket(items);
+  }, [items]);
+
+  // Keep open tabs in step.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== BASKET_KEY) return;
+      fromOtherTab.current = true;
+      setItems(readBasket());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Refresh saved items from the product list: today's price, rules and availability.
+  useEffect(() => {
+    const saved = readBasket();
+    const ids = [...new Set(saved.map((i) => i.product.id))];
+    if (!ids.length) return;
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await supabase.from('products').select('*').in('id', ids);
+      if (error || cancelled) return;
+      const fresh = new Map((data || []).map((p: any) => [p.id, p]));
+      setItems((current) => {
+        const gone = new Set<string>();
+        const next = current.flatMap((item) => {
+          const db: any = fresh.get(item.product.id);
+          if (!db || db.is_active === false || db.is_published === false) {
+            gone.add(item.product.name);
+            return [];
+          }
+          const product = mapDbProduct(db);
+          return [{ ...item, product, quantity: snapQuantity(item.quantity, quantityRules(product)) }];
+        });
+        if (gone.size) toast.info(`${[...gone].join(', ')} ${gone.size === 1 ? 'is' : 'are'} no longer available and ${gone.size === 1 ? 'was' : 'were'} removed from your basket`);
+        return next;
+      });
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const seafood = useSeafoodStorefront();
 
   // No quantity given: a new item starts at its minimum (1 kg, or 12 eggs) and "add more" adds
