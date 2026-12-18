@@ -2,6 +2,9 @@
 // and the customer's advance still held (credit across all their orders).
 import { supabase } from '@/integrations/supabase/client';
 
+/** Key for a line with no product linked, matched by its name. */
+export const unitNameKey = (name: string) => 'name:' + String(name || '').trim().toLowerCase();
+
 export interface InvoiceExtras { unitProductIds: Set<string>; partyCredit: number }
 
 export async function loadInvoiceExtras(order: any, items: any[]): Promise<InvoiceExtras> {
@@ -11,6 +14,12 @@ export async function loadInvoiceExtras(order: any, items: any[]): Promise<Invoi
   if (productIds.length) {
     const { data } = await db.from('products').select('id, pricing_model').in('id', productIds);
     (data || []).forEach((p: any) => { if (p.pricing_model === 'unit_based') unitProductIds.add(p.id); });
+  }
+  // Lines typed in by name (no product linked) still count by the piece when a product of that name does.
+  const names = [...new Set((items || []).filter((i) => !i.product_id && i.product_name).map((i) => String(i.product_name).trim()))];
+  if (names.length) {
+    const { data } = await db.from('products').select('name, pricing_model').in('name', names);
+    (data || []).forEach((p: any) => { if (p.pricing_model === 'unit_based') unitProductIds.add(unitNameKey(p.name)); });
   }
 
   // The customer's orders: same phone, else same building + flat, else same email (as on the Orders screen).

@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import { formatCurrency, formatRate } from '@/lib/currency';
 import { LOGO_PNG_DATA_URL } from '@/lib/brand-logo';
 import { splitGstInclusive } from '@/lib/gst-inclusive';
+import { unitNameKey } from '@/lib/invoice-extras';
 
 interface ShareOrderItem {
   product_id?: string | null;
@@ -239,7 +240,7 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
           <tbody>
             {processedItems.map((item) => {
               const nt = normalizeGst(item.gst_type);
-              const isUnit = !!(item.product_id && unitProductIds?.has(item.product_id));
+              const isUnit = !!(item.product_id ? unitProductIds?.has(item.product_id) : unitProductIds?.has(unitNameKey(item.product_name)));
               return (
                 <tr key={item.sn} style={{ pageBreakInside: 'avoid' }}>
                   <td style={{ ...td, paddingLeft: 0, color: muted, ...num }}>{item.sn}</td>
