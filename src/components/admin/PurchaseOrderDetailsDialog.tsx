@@ -1,3 +1,4 @@
+import { splitGstInclusive, isTaxable } from '@/lib/gst-inclusive';
 import { useState } from 'react';
 import { formatIST, fmtQty } from '@/lib/ist';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -131,21 +132,23 @@ export function PurchaseOrderDetailsDialog({ purchaseOrder, onClose }: PurchaseO
       const basisQty = item.actual_received_weight && item.actual_received_weight > 0
         ? item.actual_received_weight
         : item.quantity;
-      const newTotalCost = Math.round(basisQty * newUnitCost * 100) / 100;
-      let newTaxAmount = 0;
-      if (item.product_id) {
+      // The line's own GST % (set from the customer order), else the product's. Rates include GST:
+      // total_cost is the value before GST and tax_amount the GST inside quantity × rate.
+      let gstRate = Number((item as any).gst_rate) || 0;
+      if (!gstRate && item.product_id) {
         const { data: product } = await supabase
           .from('products')
           .select('gst_rate, gst_type')
           .eq('id', item.product_id)
           .maybeSingle();
-        const nt = String(product?.gst_type || '').toLowerCase();
-        const gstRate = (nt === 'taxable' && Number(product?.gst_rate) > 0) ? Number(product?.gst_rate) : 0;
-        newTaxAmount = Math.round(newTotalCost * gstRate) / 100;
+        gstRate = isTaxable(product?.gst_type, product?.gst_rate) ? Number(product?.gst_rate) : 0;
       }
+      const split = splitGstInclusive(basisQty * newUnitCost, 'taxable', gstRate, false);
+      const newTotalCost = split.taxableValue;
+      const newTaxAmount = split.tax;
       const { error: itemError } = await supabase
         .from('purchase_order_items')
-        .update({ unit_cost: newUnitCost, total_cost: newTotalCost, tax_amount: newTaxAmount })
+        .update({ unit_cost: newUnitCost, total_cost: newTotalCost, tax_amount: newTaxAmount, gst_rate: gstRate } as any)
         .eq('id', itemId);
       if (itemError) throw itemError;
       // Keep the order line's vendor rate in step, so the vendor statement, margins and profitability
@@ -215,7 +218,9 @@ export function PurchaseOrderDetailsDialog({ purchaseOrder, onClose }: PurchaseO
     return sum + (received * item.unit_cost);
   }, 0) || 0;
 
-  const orderedValue = items?.reduce((sum, item) => sum + item.total_cost, 0) || 0;
+  // Line amounts include GST (value before GST + the GST in it), like the rates.
+  const lineAmount = (item: any) => Number(item.total_cost || 0) + Number(item.tax_amount || 0);
+  const orderedValue = items?.reduce((sum, item) => sum + lineAmount(item), 0) || 0;
   const valueVariance = actualValue - orderedValue;
 
   return (
@@ -329,6 +334,11 @@ export function PurchaseOrderDetailsDialog({ purchaseOrder, onClose }: PurchaseO
                         <TableRow key={item.id}>
                           <TableCell className="font-medium">
                             {item.product_name}
+                            {Number((item as any).gst_rate) > 0 && (
+                              <span className="block text-xs font-normal text-muted-foreground">
+                                GST {Number((item as any).gst_rate)}% incl. ({formatCurrency(Number(item.tax_amount) || 0)})
+                              </span>
+                            )}
                             {(item as any).cut_note && (
                               <span className="block text-xs font-semibold text-primary">{(item as any).cut_note}</span>
                             )}
@@ -432,10 +442,10 @@ export function PurchaseOrderDetailsDialog({ purchaseOrder, onClose }: PurchaseO
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="text-right">{formatCurrency(item.total_cost)}</TableCell>
+                          <TableCell className="text-right">{formatCurrency(lineAmount(item))}</TableCell>
                           <TableCell className="text-right">
                             {actualWeight > 0 ? (
-                              <span className={actualItemValue !== item.total_cost ? 'font-medium' : ''}>
+                              <span className={Math.abs(actualItemValue - lineAmount(item)) > 0.01 ? 'font-medium' : ''}>
                                 {formatCurrency(actualItemValue)}
                               </span>
                             ) : (
@@ -497,10 +507,12 @@ export function PurchaseOrderDetailsDialog({ purchaseOrder, onClose }: PurchaseO
                     <span className="font-medium">{formatCurrency(actualValue)}</span>
                   </div>
                 )}
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Tax</span>
-                  <span>{formatCurrency(purchaseOrder.tax_amount)}</span>
-                </div>
+                {Number(purchaseOrder.tax_amount) > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">GST included above</span>
+                    <span>{formatCurrency(purchaseOrder.tax_amount)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-bold text-lg border-t pt-2">
                   <span>Total</span>
                   <span>{formatCurrency(purchaseOrder.total_amount)}</span>

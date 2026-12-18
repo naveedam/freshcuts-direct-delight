@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, Fragment } from 'react';
+import { splitGstInclusive } from '@/lib/gst-inclusive';
 import { checkLine } from '@/lib/weight-checks';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -136,19 +137,8 @@ export function WeightAdjustmentDialog({
     return 0;
   }, [discountType, discountValue, subtotal]);
 
-  const totalGST = useMemo(() => {
-    return orderItems.reduce((sum, item) => {
-      const adjusted = adjustedItems[item.id];
-      const totalPrice = adjusted
-        ? (parseFloat(adjusted.weight) || item.quantity) * (parseFloat(adjusted.price) || item.unit_price)
-        : item.quantity * item.unit_price;
-      if ((item.gst_type === 'taxable' || item.gst_type === 'Taxable') && item.gst_rate > 0) {
-        return sum + (totalPrice * item.gst_rate) / 100;
-      }
-      return sum;
-    }, 0);
-  }, [orderItems, adjustedItems]);
-  const newTotal = subtotal - discountAmount + totalGST;
+  // Rates include GST, so nothing is added on top.
+  const newTotal = subtotal - discountAmount;
 
   const updateItemsMutation = useMutation({
     mutationFn: async () => {
@@ -167,18 +157,8 @@ export function WeightAdjustmentDialog({
         const vendorWeightParsed = vendorRaw !== undefined && vendorRaw !== '' ? parseFloat(vendorRaw) : NaN;
         const vendorSuppliedWeight = isFinite(vendorWeightParsed) && vendorWeightParsed > 0 ? vendorWeightParsed : actualWeight;
         
-        let taxableValue = totalPrice;
-        let cgst = 0, sgst = 0, igst = 0;
-        
-        if ((item.gst_type === 'taxable' || item.gst_type === 'Taxable') && item.gst_rate > 0) {
-          const gstAmount = (taxableValue * item.gst_rate) / 100;
-          if (isIGST) {
-            igst = gstAmount;
-          } else {
-            cgst = gstAmount / 2;
-            sgst = gstAmount / 2;
-          }
-        }
+        // GST is inside the line amount.
+        const { taxableValue, cgst, sgst, igst } = splitGstInclusive(totalPrice, item.gst_type, item.gst_rate, isIGST);
 
         const { error } = await supabase
           .from('order_items')

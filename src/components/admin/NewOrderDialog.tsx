@@ -1,4 +1,5 @@
 import { istDateString } from '@/lib/live-rate';
+import { splitGstInclusive, BUSINESS_STATE_FALLBACK } from '@/lib/gst-inclusive';
 import { isSeafood, useSeafoodDayPrices } from '@/lib/seafood-availability';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -421,25 +422,13 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
   };
 
   // Calculate if IGST applies
-  const isIGST = businessSettings?.state_code !== placeOfSupply;
+  // Karnataka (29) when the business state isn't set, so local orders get CGST + SGST, not IGST.
+  const isIGST = (businessSettings?.state_code || BUSINESS_STATE_FALLBACK) !== placeOfSupply;
 
   // Calculate GST for each line item
-  const calculateLineGST = (item: OrderLineItem) => {
-    const taxableValue = item.quantity * item.unit_price;
-    
-    if (item.gst_type === 'Exempt' || item.gst_type === 'Nil-rated') {
-      return { taxableValue, cgst: 0, sgst: 0, igst: 0, total: taxableValue };
-    }
-    
-    const gstAmount = (taxableValue * item.gst_rate) / 100;
-    
-    if (isIGST) {
-      return { taxableValue, cgst: 0, sgst: 0, igst: gstAmount, total: taxableValue + gstAmount };
-    } else {
-      const halfGst = gstAmount / 2;
-      return { taxableValue, cgst: halfGst, sgst: halfGst, igst: 0, total: taxableValue + gstAmount };
-    }
-  };
+  // Rates include GST: the line costs quantity × rate, and the GST is the part of it worked out here.
+  const calculateLineGST = (item: OrderLineItem) =>
+    splitGstInclusive(item.quantity * item.unit_price, item.gst_type, item.gst_rate, isIGST);
 
   // Calculate totals
   const orderTotals = lineItems.reduce((acc, item) => {

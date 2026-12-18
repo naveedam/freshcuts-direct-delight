@@ -17,14 +17,14 @@ export async function getInvoiceHtml(orderId: string): Promise<string> {
  */
 export async function generatePdfFromElement(element: HTMLElement): Promise<Blob> {
   const html2pdf = (await import('html2pdf.js')).default;
-  try { await document.fonts.load("600 11px 'Invoice Sans'"); await document.fonts.ready; } catch { /* still render */ }
+  await invoiceFontsReady();
   const pdfBlob: Blob = await html2pdf()
     .from(element)
     .set({
       margin: [10, 10, 10, 10],
       filename: 'invoice.pdf',
       image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
+      html2canvas: { scale: 3, useCORS: true, logging: false },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
     })
     .outputPdf('blob');
@@ -39,13 +39,29 @@ export async function generatePdfFromElement(element: HTMLElement): Promise<Blob
 // image then fell back to a wider font, so labels wrapped and overlapped.
 let fontEmbedCssPromise: Promise<string> | null = null;
 
-async function invoiceFontCss(): Promise<string> {
-  const res = await fetch('/fonts/invoice-SourceSans3.woff');
+const INVOICE_FONTS = [
+  { family: 'Invoice Sans', file: '/fonts/invoice-Roboto.woff' },
+  { family: 'Invoice Condensed', file: '/fonts/invoice-RobotoCondensed.woff' },
+];
+
+async function fontFace(family: string, file: string): Promise<string> {
+  const res = await fetch(file);
   if (!res.ok) throw new Error('Invoice font not found');
   const buf = new Uint8Array(await res.arrayBuffer());
   let bin = '';
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-  return `@font-face{font-family:'Invoice Sans';src:url(data:font/woff;base64,${btoa(bin)}) format('woff');font-weight:200 900;}`;
+  return `@font-face{font-family:'${family}';src:url(data:font/woff;base64,${btoa(bin)}) format('woff');font-weight:100 900;}`;
+}
+
+async function invoiceFontCss(): Promise<string> {
+  return (await Promise.all(INVOICE_FONTS.map((f) => fontFace(f.family, f.file)))).join('');
+}
+
+async function invoiceFontsReady() {
+  try {
+    await Promise.all(INVOICE_FONTS.map((f) => document.fonts.load(`600 13px '${f.family}'`)));
+    await document.fonts.ready;
+  } catch { /* still render */ }
 }
 
 export async function generateImageFromElement(element: HTMLElement): Promise<Blob> {
@@ -54,12 +70,12 @@ export async function generateImageFromElement(element: HTMLElement): Promise<Bl
     fontEmbedCssPromise = invoiceFontCss().catch(() => '');
   }
   const fontEmbedCSS = await fontEmbedCssPromise;
-  // The page lays the invoice out with the same font before the picture is taken.
-  try { await document.fonts.load("600 11px 'Invoice Sans'"); await document.fonts.ready; } catch { /* still render */ }
-  // JPEG at 2x: sharp on WhatsApp, ~5-10x smaller/faster than PNG at 3x
+  // The page lays the invoice out with the same fonts before the picture is taken.
+  await invoiceFontsReady();
+  // JPEG at 3x and high quality: text stays crisp after WhatsApp compresses the picture again.
   const dataUrl = await toJpeg(element, {
-    quality: 0.9,
-    pixelRatio: Math.min(2, window.devicePixelRatio || 2),
+    quality: 0.95,
+    pixelRatio: 3,
     backgroundColor: '#ffffff',
     fontEmbedCSS,
   });

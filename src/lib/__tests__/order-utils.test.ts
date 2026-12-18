@@ -107,15 +107,15 @@ describe('buildOrderItems (customer checkout)', () => {
   });
 });
 
-// ─── Admin order: calculateAdminLineGST ─────────────────────────────
+// ─── Admin order: calculateAdminLineGST (rates include GST) ─────────
 
 describe('calculateAdminLineGST', () => {
   const taxableItem: AdminLineItem = {
-    product_id: 'p1', product_name: 'Chicken', quantity: 2, unit_price: 500,
-    hsn_code: '0207', gst_type: 'Taxable', gst_rate: 5,
+    product_id: 'p1', product_name: 'Water', quantity: 2, unit_price: 525,
+    hsn_code: '2201', gst_type: 'Taxable', gst_rate: 5,
   };
 
-  it('calculates CGST/SGST for intra-state taxable item', () => {
+  it('splits CGST/SGST out of the price for an intra-state taxable item', () => {
     const r = calculateAdminLineGST(taxableItem, false);
     expect(r.taxableValue).toBe(1000);
     expect(r.cgst).toBe(25);
@@ -124,12 +124,20 @@ describe('calculateAdminLineGST', () => {
     expect(r.total).toBe(1050);
   });
 
-  it('calculates IGST for inter-state taxable item', () => {
+  it('splits IGST out of the price for an inter-state taxable item', () => {
     const r = calculateAdminLineGST(taxableItem, true);
     expect(r.igst).toBe(50);
     expect(r.cgst).toBe(0);
     expect(r.sgst).toBe(0);
     expect(r.total).toBe(1050);
+  });
+
+  it('keeps ₹295 at ₹295 (Perrier at 5%)', () => {
+    const r = calculateAdminLineGST({ ...taxableItem, quantity: 1, unit_price: 295 }, false);
+    expect(r.total).toBe(295);
+    expect(r.taxableValue).toBe(280.95);
+    expect(r.cgst).toBe(7.03); // ₹14.05 GST, split like the database does
+    expect(r.sgst).toBe(7.02);
   });
 
   it('returns zero tax for Exempt item', () => {
@@ -155,7 +163,7 @@ describe('calculateAdminLineGST', () => {
 
   it('handles 12% GST intra-state', () => {
     const item: AdminLineItem = {
-      product_id: 'p4', product_name: 'Paneer', quantity: 1, unit_price: 400,
+      product_id: 'p4', product_name: 'Paneer', quantity: 1, unit_price: 448,
       hsn_code: '0406', gst_type: 'Taxable', gst_rate: 12,
     };
     const r = calculateAdminLineGST(item, false);
@@ -166,7 +174,7 @@ describe('calculateAdminLineGST', () => {
 
   it('handles 18% GST inter-state', () => {
     const item: AdminLineItem = {
-      product_id: 'p5', product_name: 'Sauce', quantity: 1, unit_price: 200,
+      product_id: 'p5', product_name: 'Sauce', quantity: 1, unit_price: 236,
       hsn_code: '2103', gst_type: 'Taxable', gst_rate: 18,
     };
     const r = calculateAdminLineGST(item, true);
@@ -188,9 +196,9 @@ describe('buildAdminOrderItems', () => {
     expect(rows[0].product_name).toBe('Chicken');
   });
 
-  it('populates GST columns correctly', () => {
+  it('populates GST columns correctly (line amount = quantity × rate)', () => {
     const items: AdminLineItem[] = [
-      { product_id: 'p1', product_name: 'Chicken', quantity: 2, unit_price: 500, hsn_code: '0207', gst_type: 'Taxable', gst_rate: 5 },
+      { product_id: 'p1', product_name: 'Water', quantity: 2, unit_price: 525, hsn_code: '2201', gst_type: 'Taxable', gst_rate: 5 },
     ];
     const rows = buildAdminOrderItems('o1', items, false);
     expect(rows[0].taxable_value).toBe(1000);
@@ -204,24 +212,24 @@ describe('buildAdminOrderItems', () => {
 // ─── Admin order: calculateAdminOrderTotal ──────────────────────────
 
 describe('calculateAdminOrderTotal', () => {
-  it('totals a mixed-GST cart (Exempt + 5% + 12%) intra-state', () => {
+  it('totals a mixed-GST cart (Exempt + 5% + 12%) intra-state: nothing added on top', () => {
     const items: AdminLineItem[] = [
       { product_id: 'p1', product_name: 'Vegetables', quantity: 2, unit_price: 100, hsn_code: '0701', gst_type: 'Exempt', gst_rate: 0 },
-      { product_id: 'p2', product_name: 'Chicken', quantity: 1, unit_price: 1000, hsn_code: '0207', gst_type: 'Taxable', gst_rate: 5 },
-      { product_id: 'p3', product_name: 'Paneer', quantity: 1, unit_price: 400, hsn_code: '0406', gst_type: 'Taxable', gst_rate: 12 },
+      { product_id: 'p2', product_name: 'Water', quantity: 1, unit_price: 1050, hsn_code: '2201', gst_type: 'Taxable', gst_rate: 5 },
+      { product_id: 'p3', product_name: 'Paneer', quantity: 1, unit_price: 448, hsn_code: '0406', gst_type: 'Taxable', gst_rate: 12 },
     ];
     const t = calculateAdminOrderTotal(items, false);
 
     expect(t.taxableValue).toBe(1600); // 200 + 1000 + 400
-    expect(t.cgst).toBe(25 + 24); // 50/2 + 48/2
+    expect(t.cgst).toBe(25 + 24);
     expect(t.sgst).toBe(25 + 24);
     expect(t.igst).toBe(0);
-    expect(t.total).toBe(200 + 1050 + 448); // 1698
+    expect(t.total).toBe(200 + 1050 + 448); // 1698 = what the rates add up to
   });
 
   it('totals an IGST cart', () => {
     const items: AdminLineItem[] = [
-      { product_id: 'p1', product_name: 'Chicken', quantity: 2, unit_price: 500, hsn_code: '0207', gst_type: 'Taxable', gst_rate: 5 },
+      { product_id: 'p1', product_name: 'Water', quantity: 2, unit_price: 525, hsn_code: '2201', gst_type: 'Taxable', gst_rate: 5 },
     ];
     const t = calculateAdminOrderTotal(items, true);
     expect(t.igst).toBe(50);
@@ -254,7 +262,7 @@ describe('Order total integrity (E2E scenario)', () => {
   it('admin order: total matches sum of line items with GST', () => {
     const items: AdminLineItem[] = [
       { product_id: 'p1', product_name: 'Mutton', quantity: 1.5, unit_price: 1200, hsn_code: '0204', gst_type: 'Exempt', gst_rate: 0 },
-      { product_id: 'p2', product_name: 'Sriracha', quantity: 2, unit_price: 250, hsn_code: '2103', gst_type: 'Taxable', gst_rate: 18 },
+      { product_id: 'p2', product_name: 'Sriracha', quantity: 2, unit_price: 295, hsn_code: '2103', gst_type: 'Taxable', gst_rate: 18 },
     ];
 
     const rows = buildAdminOrderItems('order-admin', items, false);
@@ -263,7 +271,7 @@ describe('Order total integrity (E2E scenario)', () => {
     const totals = calculateAdminOrderTotal(items, false);
     expect(totals.total).toBe(lineTotal);
 
-    // Verify individually: Mutton = 1800 (exempt), Sriracha = 500 + 90 = 590
+    // Verify individually: Mutton = 1800 (exempt), Sriracha = 2 × 295 = 590 incl. 18% GST (500 + 90)
     expect(totals.total).toBe(2390);
     expect(totals.cgst).toBe(45);
     expect(totals.sgst).toBe(45);

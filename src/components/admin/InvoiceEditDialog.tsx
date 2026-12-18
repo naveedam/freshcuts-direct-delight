@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { splitGstInclusive } from '@/lib/gst-inclusive';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/integrations/supabase/client';
@@ -145,18 +146,11 @@ export function InvoiceEditDialog({ open, onOpenChange, order: orderProp, orderI
 
   const calculations = useMemo(() => {
     return items.filter(item => !removedIds.includes(item.id)).map(item => {
+      // Rates include GST: the line costs quantity × rate; the GST is the part of it.
       const lineValue = item.displayQty * item.unitPrice;
-      const nt = normalizeGstType(item.gstType);
-      let taxableValue = 0, cgst = 0, sgst = 0, igst = 0;
-      if (nt === 'taxable' && item.gstRate > 0) {
-        taxableValue = lineValue;
-        const totalGST = (taxableValue * item.gstRate) / 100;
-        if (isIGST) { igst = totalGST; } 
-        else { cgst = totalGST / 2; sgst = totalGST / 2; }
-      }
-      const taxAmount = cgst + sgst + igst;
-      const total = lineValue + taxAmount;
-      return { ...item, lineValue, taxableValue, cgst, sgst, igst, taxAmount, total };
+      const g = splitGstInclusive(lineValue, normalizeGstType(item.gstType), item.gstRate, isIGST);
+      const taxableValue = g.tax > 0 ? g.taxableValue : 0;
+      return { ...item, lineValue, taxableValue, cgst: g.cgst, sgst: g.sgst, igst: g.igst, taxAmount: g.tax, total: lineValue };
     });
   }, [items, isIGST, removedIds]);
 
@@ -167,7 +161,8 @@ export function InvoiceEditDialog({ open, onOpenChange, order: orderProp, orderI
       totalTax += c.taxAmount;
     });
     const discountAmount = Number(order?.discount_amount) || 0;
-    return { subtotal, totalTax, discountAmount, grandTotal: subtotal + totalTax - discountAmount };
+    // GST is already inside the line amounts.
+    return { subtotal, totalTax, discountAmount, grandTotal: subtotal - discountAmount };
   }, [calculations, order]);
 
   const handleQtyChange = (id: string, value: string) => {

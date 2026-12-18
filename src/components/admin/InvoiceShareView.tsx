@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import { formatCurrency, formatRate } from '@/lib/currency';
 import { LOGO_PNG_DATA_URL } from '@/lib/brand-logo';
+import { splitGstInclusive } from '@/lib/gst-inclusive';
 
 interface ShareOrderItem {
   product_id?: string | null;
@@ -85,26 +86,16 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
     let totalIgst = 0;
     const processedItems = items.map((item, idx) => {
       const qty = getDisplayQty(item);
-      const lineValue = qty * Number(item.unit_price);
-      const nt = normalizeGst(item.gst_type);
-      let taxAmt = 0;
-      let cgst = 0, sgst = 0, igst = 0;
-      if (nt === 'taxable' && Number(item.gst_rate) > 0) {
-        taxAmt = (lineValue * Number(item.gst_rate)) / 100;
-        if (order.is_igst) {
-          igst = taxAmt;
-        } else {
-          cgst = taxAmt / 2;
-          sgst = taxAmt / 2;
-        }
-      }
-      subtotal += lineValue;
-      totalCgst += cgst;
-      totalSgst += sgst;
-      totalIgst += igst;
+      // Rates include GST: the customer pays quantity × rate, and the GST is the part of it.
+      const gross = qty * Number(item.unit_price);
+      const g = splitGstInclusive(gross, normalizeGst(item.gst_type), Number(item.gst_rate), order.is_igst);
+      subtotal += g.taxableValue;
+      totalCgst += g.cgst;
+      totalSgst += g.sgst;
+      totalIgst += g.igst;
       return {
-        ...item, sn: idx + 1, displayQty: qty, lineValue, taxAmt, cgst, sgst, igst,
-        amount: lineValue + taxAmt,
+        ...item, sn: idx + 1, displayQty: qty, lineValue: g.taxableValue, taxAmt: g.tax,
+        cgst: g.cgst, sgst: g.sgst, igst: g.igst, amount: gross,
       };
     });
 
@@ -118,10 +109,11 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
     // Payment lines only when they mean something: paise left over from earlier rounding aren't
     // shown as a payment (a "Received ₹1" confused customers).
     const MEANINGFUL = 10;
-    const receivedShown = received >= MEANINGFUL ? Math.round(received) : 0;
+    // Paid on this invoice, never more than its total (any extra is the customer's advance).
+    const receivedShown = received >= MEANINGFUL ? Math.min(Math.round(received), totalRounded) : 0;
     const balance = Math.max(0, totalRounded - receivedShown);
-    const isPaid = receivedShown > 0 && balance < MEANINGFUL;
-    const isPartPaid = receivedShown > 0 && !isPaid;
+    // Paise left from rounding aren't shown as an amount due.
+    const balanceShown = balance < MEANINGFUL ? 0 : balance;
 
     // HSN summary
     const hsnMap = new Map<string, { hsn: string; taxable: number; cgst: number; sgst: number; igst: number; rate: number }>();
@@ -141,253 +133,212 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
     const hasTax = totalTax > 0;
     const isIgst = order.is_igst;
 
-    // Styles
-    // Fresh Cuts Daily colours and fonts, as on the website and logo.
-    // The bundled 'Invoice Sans' (Source Sans 3) is embedded in the image; the heading uses Georgia, a
-    // system font, so neither depends on downloading web fonts when the image is made.
-    const font = "'Invoice Sans', 'Segoe UI', Arial, sans-serif";
-    const headingFont = "Georgia, 'Times New Roman', serif";
-    const brand = '#6D281A';      // logo brown: headings, rules, labels
-    const brandDeep = '#8B1818';  // website red: the Total band
-    const gold = '#D9A520';       // website gold: thin accent under the header
-    const cream = '#FAF5EE';      // warm panel background (website background, a touch deeper)
-    const creamLine = '#EADFD2';  // panel and table lines
-    const gray100 = cream;
-    const gray200 = creamLine;
-    const gray400 = '#9ca3af';
-    const gray500 = '#7A6E68'; // warm greys, as on the website
-    const gray700 = '#4A403B';
-    const gray900 = '#2A2522';
+    // Look: Roboto, bundled with the app and embedded in the image (public/fonts): a condensed cut
+    // for headings, labels and amounts, like the website's headings, and the regular cut for text.
+    // Sizes are set for a phone screen, since most invoices are read on WhatsApp.
+    const sans = "'Invoice Sans', Roboto, 'Segoe UI', Arial, sans-serif";
+    const cond = "'Invoice Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif";
+    const brand = '#6D281A';     // logo brown
+    const ink = '#1B1D1C';      // near-black, as in the website's headings
+    const body = '#3D3633';
+    const muted = '#7A706B';
+    const line = '#E6E0DB';
+    const soft = '#F6F3F0';      // light panel
+    const green = '#1F7A3E';
+    const red = '#B42318';
+    const num: React.CSSProperties = { fontVariantNumeric: 'tabular-nums lining-nums' };
 
-    const thStyle: React.CSSProperties = {
-      padding: '5px 6px', fontWeight: 700, fontSize: '9px', color: brand, backgroundColor: cream,
-      textTransform: 'uppercase', letterSpacing: '0.3px', borderBottom: `1.5px solid ${brand}`,
-      whiteSpace: 'nowrap',
+    const label: React.CSSProperties = {
+      fontFamily: cond, fontSize: '11px', fontWeight: 700, color: brand, textTransform: 'uppercase',
+      letterSpacing: '0.8px', margin: '0 0 5px',
     };
-    const tdStyle: React.CSSProperties = {
-      padding: '5px 6px', fontSize: '11px', color: gray700, borderBottom: `1px solid ${gray100}`,
+    const th: React.CSSProperties = {
+      fontFamily: cond, fontSize: '11.5px', fontWeight: 700, color: brand, textTransform: 'uppercase',
+      letterSpacing: '0.6px', padding: hasTax ? '0 6px 8px' : '0 8px 8px', borderBottom: `2px solid ${brand}`, whiteSpace: 'nowrap',
     };
-    const tdRight: React.CSSProperties = { ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
+    const td: React.CSSProperties = {
+      padding: hasTax ? '10px 6px' : '10px 8px', fontSize: hasTax ? '12.5px' : '13px', color: body, borderBottom: `1px solid ${line}`, verticalAlign: 'top',
+    };
+    const tdNum: React.CSSProperties = { ...td, ...num, textAlign: 'right', whiteSpace: 'nowrap' };
+    const sumRow: React.CSSProperties = {
+      display: 'flex', justifyContent: 'space-between', gap: '16px', padding: '4px 0', fontSize: '13px', color: body,
+    };
+    const hasCredit = (partyCredit || 0) >= MEANINGFUL;
+    const address = [business.address, business.city, business.postal_code].filter(Boolean).join(', ');
+    const billTo = [order.flat_number, order.building_name].filter(Boolean).join(', ');
 
     return (
       <div ref={ref} style={{
-        width: '760px', fontFamily: font, backgroundColor: '#ffffff',
-        padding: '24px 28px', fontSize: '11px', color: gray900, lineHeight: '1.45',
+        width: '760px', fontFamily: sans, backgroundColor: '#ffffff', padding: '32px 36px 26px',
+        fontSize: '13px', color: ink, lineHeight: 1.45, WebkitFontSmoothing: 'antialiased',
       }}>
-        {/* HEADER ROW */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: '10px', borderBottom: `2px solid ${brand}` }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <img src={LOGO_PNG_DATA_URL} alt="Fresh Cuts Daily" style={{ height: '64px', width: 'auto', display: 'block' }} />
-            <div>
-            <p style={{ fontSize: '18px', fontWeight: 700, color: brand, margin: 0, fontFamily: headingFont, whiteSpace: 'nowrap' }}>{business.business_name}</p>
-            {business.gstin && <p style={{ fontSize: '9px', color: gray700, margin: '2px 0 0', fontWeight: 600 }}>GSTIN: {business.gstin}</p>}
-            <p style={{ fontSize: '9px', color: gray500, margin: '1px 0 0' }}>
-              {[business.address, business.city, business.postal_code].filter(Boolean).join(', ')}
-              {business.phone ? ` • ${business.phone}` : ''}
-            </p>
+        {/* HEADER: logo and business on the left, document title on the right */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0 }}>
+            <img src={LOGO_PNG_DATA_URL} alt="Fresh Cuts Daily" style={{ height: '72px', width: 'auto', display: 'block' }} />
+            {/* Name with the GSTIN under it, spaced out to the same width as the name */}
+            <div style={{ display: 'inline-flex', flexDirection: 'column', minWidth: 0 }}>
+              <p style={{ fontFamily: cond, fontSize: '28px', fontWeight: 800, color: ink, margin: 0, lineHeight: 1.05, letterSpacing: '-0.3px', whiteSpace: 'nowrap' }}>
+                {business.business_name}
+              </p>
+              {business.gstin && (
+                <p style={{ display: 'flex', justifyContent: 'space-between', margin: '6px 0 0', fontSize: '11.5px', fontWeight: 500, color: body, ...num }}>
+                  {`GSTIN ${business.gstin}`.split('').map((ch, i) => (
+                    <span key={i} style={{ minWidth: ch === ' ' ? '4px' : undefined }}>{ch === ' ' ? '\u00A0' : ch}</span>
+                  ))}
+                </p>
+              )}
             </div>
           </div>
           <div style={{ textAlign: 'right', flexShrink: 0 }}>
-            <span style={{
-              display: 'inline-block', whiteSpace: 'nowrap',
-              fontSize: '10px', fontWeight: 700, color: brand,
-              border: `1.5px solid ${brand}`, padding: '2px 10px',
-              borderRadius: '2px', letterSpacing: '0.5px',
-            }}>TAX INVOICE</span>
-            <p style={{ fontSize: '9px', color: gray500, margin: '4px 0 0', lineHeight: '1.5', whiteSpace: 'nowrap' }}>
-              No: <strong style={{ color: gray900 }}>{invoiceNum}</strong><br />
-              Date: <strong style={{ color: gray900 }}>{invoiceDate}</strong>
+            <p style={{ fontFamily: cond, fontSize: '30px', fontWeight: 700, color: ink, margin: 0, lineHeight: 1, letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>
+              TAX INVOICE
+            </p>
+            <p style={{ fontSize: '12px', color: muted, margin: '8px 0 0', whiteSpace: 'nowrap' }}>
+              No. <span style={{ color: ink, fontWeight: 600, ...num }}>{invoiceNum}</span>
+            </p>
+            <p style={{ fontSize: '12px', color: muted, margin: '1px 0 0', whiteSpace: 'nowrap' }}>
+              Date <span style={{ color: ink, fontWeight: 600 }}>{invoiceDate}</span>
             </p>
           </div>
         </div>
-        {/* thin gold line under the brown rule */}
-        <div style={{ height: '2px', backgroundColor: gold, marginBottom: '12px' }} />
 
-        {/* BILL TO — 2-column */}
-        <div style={{ display: 'flex', gap: '16px', marginBottom: '10px' }}>
-          <div style={{ flex: 1, backgroundColor: gray100, borderRadius: '4px', padding: '8px 10px' }}>
-            <p style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase', color: brand, letterSpacing: '0.6px', margin: '0 0 3px' }}>Sold By</p>
-            <p style={{ fontSize: '11px', fontWeight: 600, margin: 0 }}>{business.business_name}</p>
-            <p style={{ fontSize: '9px', color: gray500, margin: '1px 0 0' }}>
-              {[business.address, business.city, business.postal_code].filter(Boolean).join(', ')}
-            </p>
-          </div>
-          <div style={{ flex: 1, backgroundColor: gray100, borderRadius: '4px', padding: '8px 10px' }}>
-            <p style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase', color: brand, letterSpacing: '0.6px', margin: '0 0 3px' }}>Bill To / Deliver To</p>
-            <p style={{ fontSize: '11px', fontWeight: 600, margin: 0 }}>
-              {order.flat_number && `${order.flat_number}, `}{order.building_name || ''}
-            </p>
+        {/* PARTIES */}
+        <div style={{ display: 'flex', gap: '24px', margin: '22px 0 20px', padding: '14px 16px', backgroundColor: soft, borderRadius: '6px' }}>
+          <div style={{ flex: 1.3, minWidth: 0 }}>
+            <p style={label}>Billed to</p>
+            <p style={{ fontSize: '15px', fontWeight: 600, color: ink, margin: 0 }}>{billTo || 'Customer'}</p>
             {(order.shipping_city || order.shipping_postal_code) && (
-              <p style={{ fontSize: '9px', color: gray500, margin: '1px 0 0' }}>
-                {[order.shipping_city, order.shipping_postal_code].filter(Boolean).join(' – ')}
+              <p style={{ fontSize: '12px', color: muted, margin: '2px 0 0' }}>
+                {[order.shipping_city, order.shipping_postal_code].filter(Boolean).join(' ')}
               </p>
             )}
           </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={label}>Sold by</p>
+            <p style={{ fontSize: '13px', fontWeight: 600, color: ink, margin: 0 }}>{business.business_name}</p>
+            {address && <p style={{ fontSize: '12px', color: muted, margin: '2px 0 0' }}>{address}</p>}
+          </div>
         </div>
 
-        {/* LINE ITEMS TABLE */}
-        <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '10px' }}>
+        {/* LINE ITEMS */}
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th style={{ ...thStyle, textAlign: 'center', width: '24px' }}>#</th>
-              <th style={{ ...thStyle, textAlign: 'left' }}>Product</th>
-              <th style={{ ...thStyle, textAlign: 'left', width: '50px' }}>HSN</th>
-              <th style={{ ...thStyle, textAlign: 'right', width: '56px' }}>Qty</th>
-              <th style={{ ...thStyle, textAlign: 'right', width: '60px' }}>Rate</th>
-              <th style={{ ...thStyle, textAlign: 'right', width: '68px' }}>Value</th>
-              {hasTax && <th style={{ ...thStyle, textAlign: 'right', width: '46px' }}>GST%</th>}
-              {hasTax && <th style={{ ...thStyle, textAlign: 'right', width: '60px' }}>Tax</th>}
-              <th style={{ ...thStyle, textAlign: 'right', width: '72px' }}>Total</th>
+              <th style={{ ...th, textAlign: 'left', width: '22px', paddingLeft: 0 }}>#</th>
+              <th style={{ ...th, textAlign: 'left' }}>Item</th>
+              <th style={{ ...th, textAlign: 'left', width: hasTax ? '44px' : '48px' }}>HSN</th>
+              <th style={{ ...th, textAlign: 'right', width: hasTax ? '56px' : '64px' }}>Qty</th>
+              <th style={{ ...th, textAlign: 'right', width: hasTax ? '62px' : '74px' }}>Rate</th>
+              {hasTax && <th style={{ ...th, textAlign: 'right', width: '70px' }}>Value</th>}
+              {hasTax && <th style={{ ...th, textAlign: 'right', width: '50px' }}>GST</th>}
+              {hasTax && <th style={{ ...th, textAlign: 'right', width: '60px' }}>Tax</th>}
+              <th style={{ ...th, textAlign: 'right', width: hasTax ? '80px' : '92px', paddingRight: 0 }}>Amount</th>
             </tr>
           </thead>
           <tbody>
             {processedItems.map((item) => {
               const nt = normalizeGst(item.gst_type);
+              const isUnit = !!(item.product_id && unitProductIds?.has(item.product_id));
               return (
                 <tr key={item.sn} style={{ pageBreakInside: 'avoid' }}>
-                  <td style={{ ...tdStyle, textAlign: 'center', color: gray400, fontSize: '10px' }}>{item.sn}</td>
-                  <td style={{ ...tdStyle, fontWeight: 600, color: gray900 }}>
+                  <td style={{ ...td, paddingLeft: 0, color: muted, ...num }}>{item.sn}</td>
+                  <td style={{ ...td, color: ink, fontWeight: 600 }}>
                     {item.product_name}
                     {item.cut_note && (
-                      <span style={{ display: 'block', fontWeight: 400, fontSize: '10px', color: gray500 }}>{item.cut_note}</span>
+                      <span style={{ display: 'block', fontWeight: 400, fontSize: '12px', color: muted, marginTop: '1px' }}>{item.cut_note}</span>
                     )}
                   </td>
-                  <td style={{ ...tdStyle, fontSize: '10px', color: gray500 }}>{item.hsn_code || '—'}</td>
-                  <td style={tdRight}>{
-                    item.product_id && unitProductIds?.has(item.product_id)
-                      ? Math.round(item.displayQty).toLocaleString('en-IN')
-                      : item.displayQty.toFixed(3)
-                  }</td>
-                  <td style={tdRight}>{formatRate(item.unit_price)}</td>
-                  <td style={tdRight}>{formatRate(item.lineValue)}</td>
-                  {hasTax && <td style={tdRight}>{nt === 'taxable' ? `${item.gst_rate}%` : nt === 'exempt' ? 'Exm' : 'Nil'}</td>}
-                  {hasTax && <td style={tdRight}>{formatRate(item.taxAmt)}</td>}
-                  <td style={{ ...tdRight, fontWeight: 700, color: gray900 }}>{formatRate(item.amount)}</td>
+                  <td style={{ ...td, fontSize: '12px', color: muted, ...num }}>{item.hsn_code || '-'}</td>
+                  <td style={tdNum}>
+                    {isUnit ? Math.round(item.displayQty).toLocaleString('en-IN') : item.displayQty.toFixed(3)}
+                    <span style={{ fontSize: '11px', color: muted }}>{isUnit ? '' : ' kg'}</span>
+                  </td>
+                  <td style={tdNum}>{formatRate(item.unit_price)}</td>
+                  {hasTax && <td style={tdNum}>{formatRate(item.lineValue)}</td>}
+                  {hasTax && <td style={tdNum}>{nt === 'taxable' ? `${item.gst_rate}%` : nt === 'exempt' ? 'Exempt' : 'Nil'}</td>}
+                  {hasTax && <td style={tdNum}>{item.taxAmt > 0 ? formatRate(item.taxAmt) : '-'}</td>}
+                  <td style={{ ...tdNum, color: ink, fontWeight: 600, paddingRight: 0 }}>{formatRate(item.amount)}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
 
-        {/* INLINE SUMMARY ROW — 3-column grid */}
-        <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-          {/* HSN Summary (if taxable items exist) */}
-          {hsnRows.length > 0 && (
-            <div style={{ flex: 1, backgroundColor: gray100, borderRadius: '4px', padding: '8px 10px' }}>
-              <p style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase', color: brand, letterSpacing: '0.5px', margin: '0 0 4px' }}>HSN Summary</p>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
-                <thead>
-                  <tr style={{ borderBottom: `1px solid ${gray200}` }}>
-                    <th style={{ textAlign: 'left', padding: '2px 0', fontWeight: 600, color: gray500 }}>HSN</th>
-                    <th style={{ textAlign: 'right', padding: '2px 0', fontWeight: 600, color: gray500 }}>Taxable</th>
-                    {isIgst
-                      ? <th style={{ textAlign: 'right', padding: '2px 0', fontWeight: 600, color: gray500 }}>IGST</th>
-                      : <>
-                          <th style={{ textAlign: 'right', padding: '2px 0', fontWeight: 600, color: gray500 }}>CGST</th>
-                          <th style={{ textAlign: 'right', padding: '2px 0', fontWeight: 600, color: gray500 }}>SGST</th>
-                        </>
-                    }
-                  </tr>
-                </thead>
-                <tbody>
-                  {hsnRows.map(r => (
-                    <tr key={r.hsn}>
-                      <td style={{ padding: '2px 0', color: gray700 }}>{r.hsn}</td>
-                      <td style={{ padding: '2px 0', textAlign: 'right', color: gray700 }}>{formatCurrency(r.taxable)}</td>
+        {/* SUMMARY: tax details on the left (when there is tax), totals on the right */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '28px', marginTop: '18px' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {hsnRows.length > 0 && (
+              <div style={{ padding: '12px 14px', backgroundColor: soft, borderRadius: '6px' }}>
+                <p style={label}>Tax summary <span style={{ color: muted, fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>· rates include GST</span></p>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', ...num }}>
+                  <thead>
+                    <tr style={{ color: muted }}>
+                      <th style={{ textAlign: 'left', fontWeight: 500, padding: '2px 0' }}>HSN</th>
+                      <th style={{ textAlign: 'right', fontWeight: 500, padding: '2px 0' }}>Taxable</th>
                       {isIgst
-                        ? <td style={{ padding: '2px 0', textAlign: 'right', color: gray700 }}>{formatCurrency(r.igst)}</td>
+                        ? <th style={{ textAlign: 'right', fontWeight: 500, padding: '2px 0' }}>IGST</th>
                         : <>
-                            <td style={{ padding: '2px 0', textAlign: 'right', color: gray700 }}>{formatCurrency(r.cgst)}</td>
-                            <td style={{ padding: '2px 0', textAlign: 'right', color: gray700 }}>{formatCurrency(r.sgst)}</td>
-                          </>
-                      }
+                            <th style={{ textAlign: 'right', fontWeight: 500, padding: '2px 0' }}>CGST</th>
+                            <th style={{ textAlign: 'right', fontWeight: 500, padding: '2px 0' }}>SGST</th>
+                          </>}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Tax Summary */}
-          {hasTax && (
-            <div style={{ flex: 1, backgroundColor: gray100, borderRadius: '4px', padding: '8px 10px' }}>
-              <p style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase', color: brand, letterSpacing: '0.5px', margin: '0 0 4px' }}>Tax Breakup</p>
-              <div style={{ fontSize: '10px' }}>
-                {isIgst ? (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
-                    <span>IGST</span><span style={{ fontWeight: 600 }}>{formatCurrency(totalIgst)}</span>
-                  </div>
-                ) : (
-                  <>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
-                      <span>CGST</span><span style={{ fontWeight: 600 }}>{formatCurrency(totalCgst)}</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
-                      <span>SGST</span><span style={{ fontWeight: 600 }}>{formatCurrency(totalSgst)}</span>
-                    </div>
-                  </>
-                )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0 0', borderTop: `1px solid ${gray200}`, marginTop: '2px', fontWeight: 700, color: gray900 }}>
-                  <span>Total Tax</span><span>{formatCurrency(totalTax)}</span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Invoice Total */}
-          <div style={{ flex: 1, backgroundColor: gray100, borderRadius: '4px', padding: '8px 10px' }}>
-            <p style={{ fontSize: '8px', fontWeight: 700, textTransform: 'uppercase', color: brand, letterSpacing: '0.5px', margin: '0 0 4px' }}>Invoice Total</p>
-            <div style={{ fontSize: '10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
-                <span style={{ whiteSpace: 'nowrap' }}>Sub Total</span><span style={{ fontWeight: 600 }}>{formatRate(subtotal)}</span>
-              </div>
-              {hasTax && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray700 }}>
-                  <span>Tax</span><span style={{ fontWeight: 600 }}>{formatRate(totalTax)}</span>
-                </div>
-              )}
-              {discount > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: '#dc2626' }}>
-                  <span>Discount</span><span style={{ fontWeight: 600 }}>-{formatRate(discount)}</span>
-                </div>
-              )}
-              {Math.abs(roundOff) >= 0.01 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: gray500 }}>
-                  <span style={{ whiteSpace: 'nowrap' }}>Round off</span>
-                  <span>{roundOff > 0 ? '+' : '−'}₹{Math.abs(roundOff).toFixed(2)}</span>
-                </div>
-              )}
-            </div>
-            <div style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px',
-              fontSize: '17px', fontWeight: 800, backgroundColor: brandDeep, color: '#ffffff',
-              borderRadius: '4px', marginTop: '6px', letterSpacing: '0.2px',
-            }}>
-              <span>Total</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                {isPaid && (
-                  <span style={{
-                    fontSize: '10px', fontWeight: 800, letterSpacing: '1px', padding: '2px 6px',
-                    border: '1.5px solid #ffffff', borderRadius: '3px',
-                  }}>PAID</span>
-                )}
-                {formatCurrency(totalRounded)}
-              </span>
-            </div>
-            {isPartPaid && (
-              <div style={{
-                display: 'flex', justifyContent: 'space-between', padding: '5px 0 0',
-                fontSize: '11px', fontWeight: 700, color: '#dc2626',
-              }}>
-                <span style={{ color: gray700, fontWeight: 600 }}>Paid {formatCurrency(receivedShown)}</span>
-                <span>Balance due {formatCurrency(balance)}</span>
+                  </thead>
+                  <tbody>
+                    {hsnRows.map(r => (
+                      <tr key={r.hsn} style={{ color: body }}>
+                        <td style={{ padding: '2px 0' }}>{r.hsn} <span style={{ color: muted }}>({r.rate}%)</span></td>
+                        <td style={{ padding: '2px 0', textAlign: 'right' }}>{formatRate(r.taxable)}</td>
+                        {isIgst
+                          ? <td style={{ padding: '2px 0', textAlign: 'right' }}>{formatRate(r.igst)}</td>
+                          : <>
+                              <td style={{ padding: '2px 0', textAlign: 'right' }}>{formatRate(r.cgst)}</td>
+                              <td style={{ padding: '2px 0', textAlign: 'right' }}>{formatRate(r.sgst)}</td>
+                            </>}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
-            {(partyCredit || 0) >= MEANINGFUL && (
-              <div style={{
-                display: 'flex', justifyContent: 'space-between', padding: '4px 0 0',
-                fontSize: '11px', fontWeight: 600, color: '#15803d',
-              }}>
+          </div>
+
+          <div style={{ width: '290px', flexShrink: 0, ...num }}>
+            <div style={sumRow}><span>{hasTax ? 'Value before GST' : 'Sub total'}</span><span>{formatRate(subtotal)}</span></div>
+            {hasTax && (isIgst
+              ? <div style={sumRow}><span>IGST</span><span>{formatRate(totalIgst)}</span></div>
+              : <>
+                  <div style={sumRow}><span>CGST</span><span>{formatRate(totalCgst)}</span></div>
+                  <div style={sumRow}><span>SGST</span><span>{formatRate(totalSgst)}</span></div>
+                </>)}
+            {discount > 0 && (
+              <div style={{ ...sumRow, color: red }}><span>Discount</span><span>−{formatRate(discount)}</span></div>
+            )}
+            {Math.abs(roundOff) >= 0.01 && (
+              <div style={{ ...sumRow, color: muted }}>
+                <span>Round off</span><span>{roundOff > 0 ? '+' : '−'}₹{Math.abs(roundOff).toFixed(2)}</span>
+              </div>
+            )}
+            <div style={{
+              display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '8px',
+              padding: '12px 16px', backgroundColor: brand, color: '#ffffff', borderRadius: '6px',
+            }}>
+              <span style={{ fontFamily: cond, fontSize: '16px', fontWeight: 700, letterSpacing: '0.6px', textTransform: 'uppercase' }}>Total</span>
+              <span style={{ fontFamily: cond, fontSize: '28px', fontWeight: 700, lineHeight: 1 }}>{formatCurrency(totalRounded)}</span>
+            </div>
+            {/* Paid and balance due: shown once anything is paid, and for customers holding an advance */}
+            {(receivedShown > 0 || hasCredit) && (
+              <>
+                <div style={{ ...sumRow, marginTop: '6px' }}>
+                  <span>Paid{hasCredit && receivedShown > 0 ? ' (incl. advance)' : ''}</span><span>{formatCurrency(receivedShown)}</span>
+                </div>
+                <div style={{ ...sumRow, fontWeight: 700, color: balanceShown > 0 ? red : green }}>
+                  <span>Balance due</span><span>{formatCurrency(balanceShown)}</span>
+                </div>
+              </>
+            )}
+            {hasCredit && (
+              <div style={{ ...sumRow, color: green, fontWeight: 600 }}>
                 <span>Advance remaining</span><span>{formatCurrency(partyCredit!)}</span>
               </div>
             )}
@@ -395,10 +346,13 @@ const InvoiceShareView = forwardRef<HTMLDivElement, InvoiceShareViewProps>(
         </div>
 
         {/* FOOTER */}
-        <div style={{ paddingTop: '6px', borderTop: `1px solid ${gray200}` }}>
-          <p style={{ fontSize: '8px', color: gray400, margin: 0, lineHeight: '1.5' }}>
-            Thank you for your business! Computer-generated invoice.
-            {business.phone && ` Queries: ${business.phone}`}
+        <div style={{ marginTop: '26px', paddingTop: '12px', borderTop: `1px solid ${line}`, display: 'flex', justifyContent: 'space-between', gap: '16px', alignItems: 'baseline' }}>
+          <p style={{ margin: 0, fontSize: '12.5px', color: body }}>
+            Thank you for choosing <span style={{ fontWeight: 600, color: brand }}>{business.business_name}</span>
+          </p>
+          <p style={{ margin: 0, fontSize: '11.5px', color: muted, textAlign: 'right', whiteSpace: 'nowrap' }}>
+            <a href="https://freshcutsdaily.com" style={{ color: brand, fontWeight: 600, textDecoration: 'none' }}>freshcutsdaily.com</a>
+            {business.phone ? `  ·  ${business.phone}` : ''}  ·  Computer-generated invoice
           </p>
         </div>
       </div>

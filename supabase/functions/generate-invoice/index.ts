@@ -117,6 +117,15 @@ function normalizeGstType(raw: string): string {
   return lower === 'nil-rated' ? 'nil' : lower;
 }
 
+// Rates include GST: a line costs quantity × rate, and the GST is the part of it.
+function splitInclusive(gross: number, rate: number, isIGST: boolean) {
+  const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const taxable = r2(gross / (1 + rate / 100));
+  const tax = r2(gross - taxable);
+  const cgst = isIGST ? 0 : r2(tax / 2);
+  return { taxable, tax, cgst, sgst: isIGST ? 0 : r2(tax - cgst), igst: isIGST ? tax : 0 };
+}
+
 function calculateLineItemGST(
   item: OrderItem, isIGST: boolean
 ): { taxableValue: number; cgst: number; sgst: number; igst: number; displayQty: number } {
@@ -126,11 +135,8 @@ function calculateLineItemGST(
   if (nt === 'exempt' || nt === 'nil' || Number(item.gst_rate) === 0) {
     return { taxableValue: 0, cgst: 0, sgst: 0, igst: 0, displayQty };
   }
-  const taxableValue = lineValue;
-  const totalGST = (taxableValue * Number(item.gst_rate)) / 100;
-  if (isIGST) return { taxableValue, cgst: 0, sgst: 0, igst: totalGST, displayQty };
-  const halfGST = totalGST / 2;
-  return { taxableValue, cgst: halfGST, sgst: halfGST, igst: 0, displayQty };
+  const g = splitInclusive(lineValue, Number(item.gst_rate), isIGST);
+  return { taxableValue: g.taxable, cgst: g.cgst, sgst: g.sgst, igst: g.igst, displayQty };
 }
 
 function buildHSNSummary(items: OrderItem[], isIGST: boolean): HSNSummary[] {
@@ -140,12 +146,10 @@ function buildHSNSummary(items: OrderItem[], isIGST: boolean): HSNSummary[] {
     if (nt !== 'taxable') return;
     const displayQty = getDisplayQty(item);
     const hsnCode = item.hsn_code || 'N/A';
-    const lineValue = displayQty * Number(item.unit_price);
     const gstRate = Number(item.gst_rate);
-    const totalGST = (lineValue * gstRate) / 100;
-    const cgst = isIGST ? 0 : totalGST / 2;
-    const sgst = isIGST ? 0 : totalGST / 2;
-    const igst = isIGST ? totalGST : 0;
+    const g = splitInclusive(displayQty * Number(item.unit_price), gstRate, isIGST);
+    const lineValue = g.taxable;
+    const { cgst, sgst, igst } = g;
     const existing = hsnMap.get(hsnCode);
     if (existing) {
       existing.quantity += displayQty;
@@ -179,10 +183,9 @@ function calculateGSTSummary(items: OrderItem[], isIGST: boolean): GSTSummary {
     if (nt === 'exempt') { totalExemptValue += lineValue; }
     else if (nt === 'nil') { totalNilRatedValue += lineValue; }
     else if (nt === 'taxable') {
-      totalTaxableValue += lineValue;
-      const totalGST = (lineValue * gstRate) / 100;
-      if (isIGST) { totalIGST += totalGST; }
-      else { totalCGST += totalGST / 2; totalSGST += totalGST / 2; }
+      const g = splitInclusive(lineValue, gstRate, isIGST);
+      totalTaxableValue += g.taxable;
+      totalIGST += g.igst; totalCGST += g.cgst; totalSGST += g.sgst;
     }
   });
   const totalTax = totalCGST + totalSGST + totalIGST;
@@ -374,14 +377,15 @@ Deno.serve(async (req) => {
       <tbody>
         ${items.map((item, index) => {
           const displayQty = getDisplayQty(item);
-          const lineValue = displayQty * Number(item.unit_price);
+          const gross = displayQty * Number(item.unit_price);
           const nt = normalizeGstType(item.gst_type);
           const gstRate = Number(item.gst_rate);
-          let taxAmount = 0;
+          let lineValue = gross, taxAmount = 0;
           if (nt === 'taxable' && gstRate > 0) {
-            taxAmount = (lineValue * gstRate) / 100;
+            const g = splitInclusive(gross, gstRate, false);
+            lineValue = g.taxable; taxAmount = g.tax;
           }
-          const total = lineValue + taxAmount;
+          const total = gross;
           const gstLabel = getGSTTypeLabel(nt, gstRate);
           const gstClass = nt === 'exempt' ? 'gst-exempt' : nt === 'nil' ? 'gst-nil' : 'gst-taxable';
           const qtyMismatch = item.actual_weight != null && item.actual_weight > 0 && Math.abs(item.actual_weight - item.quantity) > 0.001;

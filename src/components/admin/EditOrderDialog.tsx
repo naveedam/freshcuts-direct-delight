@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { splitGstInclusive } from '@/lib/gst-inclusive';
 import { refreshPOTotals, syncPOsFromWeightAdjustment } from '@/lib/po-lifecycle';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -75,17 +76,9 @@ function isOrderLocked(order: EditOrderDialogProps['order']): string | null {
   return null;
 }
 
+// Rates include GST: the line costs quantity × rate, and the GST is the part of it.
 function calculateLineGST(item: EditableItem, isIGST: boolean) {
-  const taxableValue = item.quantity * item.unit_price;
-  if (item.gst_type === 'Exempt' || item.gst_type === 'Nil-rated') {
-    return { taxableValue, cgst: 0, sgst: 0, igst: 0, total: taxableValue };
-  }
-  const gstAmount = (taxableValue * item.gst_rate) / 100;
-  if (isIGST) {
-    return { taxableValue, cgst: 0, sgst: 0, igst: gstAmount, total: taxableValue + gstAmount };
-  }
-  const halfGst = gstAmount / 2;
-  return { taxableValue, cgst: halfGst, sgst: halfGst, igst: 0, total: taxableValue + gstAmount };
+  return splitGstInclusive(item.quantity * item.unit_price, item.gst_type, item.gst_rate, isIGST);
 }
 
 const gstTypeToDb = (t: string) => t === 'Nil-rated' ? 'nil' : t.toLowerCase();

@@ -1,3 +1,5 @@
+import { gstTypeToDb } from '@/lib/gst-ui';
+import { GST_RATES } from '@/types/gst';
 import { isSeafood, useSeafoodDayPrices } from '@/lib/seafood-availability';
 import { istDateString } from '@/lib/live-rate';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -31,6 +33,9 @@ interface ProductForm {
   stock_quantity: string;
   image_url: string;
   hsn_code: string;
+  // GST: rates include it. Taxable products keep their own rate; otherwise the category's GST applies.
+  gst_type: 'exempt' | 'nil' | 'taxable';
+  gst_rate: string;
   is_processed: boolean;
   yield_multiplier: string;
   purchase_price: string;
@@ -102,6 +107,8 @@ const defaultForm: ProductForm = {
   stock_quantity: '0',
   image_url: '',
   hsn_code: '',
+  gst_type: 'exempt',
+  gst_rate: '0',
   is_processed: false,
   yield_multiplier: '1.0',
   purchase_price: '',
@@ -236,6 +243,8 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
         stock_quantity: parseInt(data.stock_quantity) || 0,
         image_url: data.image_url || null,
         hsn_code: data.hsn_code || null,
+        gst_type: data.gst_type,
+        gst_rate: data.gst_type === 'taxable' ? (parseFloat(data.gst_rate) || 0) : 0,
         is_processed: data.is_processed,
         yield_multiplier: parseFloat(data.yield_multiplier) || 1.0,
         ...quantityFields(data),
@@ -271,6 +280,8 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
         stock_quantity: parseInt(data.stock_quantity) || 0,
         image_url: data.image_url || null,
         hsn_code: data.hsn_code || null,
+        gst_type: data.gst_type,
+        gst_rate: data.gst_type === 'taxable' ? (parseFloat(data.gst_rate) || 0) : 0,
         is_processed: data.is_processed,
         yield_multiplier: parseFloat(data.yield_multiplier) || 1.0,
         ...quantityFields(data),
@@ -382,6 +393,8 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
       stock_quantity: (product.stock_quantity || 0).toString(),
       image_url: product.image_url || '',
       hsn_code: product.hsn_code || '',
+      gst_type: gstTypeToDb(product.gst_type),
+      gst_rate: String(Number(product.gst_rate) || 0),
       is_processed: product.is_processed ?? false,
       yield_multiplier: (product.yield_multiplier ?? 1.0).toString(),
       purchase_price: '',
@@ -630,6 +643,40 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
                       Harmonized System of Nomenclature code for GST classification
                     </p>
                   </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>GST type</Label>
+                      <Select
+                        value={form.gst_type}
+                        onValueChange={(v) => setForm({ ...form, gst_type: v as ProductForm['gst_type'], gst_rate: v === 'taxable' ? (Number(form.gst_rate) > 0 ? form.gst_rate : '5') : '0' })}
+                      >
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="exempt">Exempt</SelectItem>
+                          <SelectItem value="nil">Nil-rated</SelectItem>
+                          <SelectItem value="taxable">Taxable</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>GST rate</Label>
+                      <Select
+                        value={form.gst_rate}
+                        onValueChange={(v) => setForm({ ...form, gst_rate: v })}
+                        disabled={form.gst_type !== 'taxable'}
+                      >
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {(form.gst_type === 'taxable' ? GST_RATES.filter((r) => r > 0) : [0]).map((r) => (
+                            <SelectItem key={r} value={String(r)}>{r}%</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <p className="col-span-2 text-xs text-muted-foreground">
+                      Prices include GST. Taxable products use the rate set here; otherwise the category's GST setting applies.
+                    </p>
+                  </div>
                   <div className="space-y-2">
                     <Label>Product Image</Label>
                     
@@ -840,6 +887,7 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
                       {product.name}
                       {inactive && <Badge variant="outline" className="ml-2 text-[10px]">Inactive</Badge>}
                       {product.awaiting_daily_price && <Badge variant="outline" className="ml-2 text-[10px] text-amber-700">No price yet</Badge>}
+                      {gstTypeToDb(product.gst_type) === 'taxable' && Number(product.gst_rate) > 0 && <Badge variant="outline" className="ml-2 text-[10px]">GST {Number(product.gst_rate)}%</Badge>}
                       {product.hsn_auto_filled && <Badge variant="outline" className="ml-2 text-[10px] text-amber-700" title="HSN filled automatically; please check">HSN {product.hsn_code}?</Badge>}
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">

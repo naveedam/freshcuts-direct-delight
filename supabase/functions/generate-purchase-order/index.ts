@@ -23,6 +23,8 @@ interface PurchaseOrderItem {
   quantity: number;
   unit_cost: number;
   total_cost: number;
+  tax_amount?: number | null;
+  gst_rate?: number | null;
   received_quantity: number;
 }
 
@@ -342,7 +344,7 @@ Deno.serve(async (req) => {
           return `
           <tr>
             <td>${index + 1}</td>
-            <td>${escapeHtml(item.product_name)}${item.cut_note ? `<br/><span style="font-size:11px;font-weight:600;">Cut: ${escapeHtml(item.cut_note)}</span>` : ''}</td>
+            <td>${escapeHtml(item.product_name)}${Number(item.gst_rate) > 0 ? `<br/><span style="font-size:11px;color:#555;">GST ${Number(item.gst_rate)}% incl. (${formatCurrency(Number(item.tax_amount) || 0)})</span>` : ''}${item.cut_note ? `<br/><span style="font-size:11px;font-weight:600;">Cut: ${escapeHtml(item.cut_note)}</span>` : ''}</td>
             <td class="text-center">${item.quantity}</td>
             <td class="text-center">
               ${item.received_quantity > 0 
@@ -350,21 +352,22 @@ Deno.serve(async (req) => {
                 : '-'}
             </td>
             <td class="text-right">${formatCurrency(item.unit_cost)}</td>
-            <td class="text-right">${formatCurrency(item.total_cost)}</td>
+            <td class="text-right">${formatCurrency(Number(item.total_cost) + Number(item.tax_amount || 0))}</td>
           </tr>
         `}).join('')}
       </tbody>
     </table>
 
     <div class="summary-box">
+      ${Number(po.tax_amount) > 0 ? `
       <div class="summary-row">
-        <span>Subtotal</span>
+        <span>Value before GST</span>
         <span>${formatCurrency(po.subtotal)}</span>
       </div>
       <div class="summary-row">
-        <span>Tax</span>
+        <span>GST (included in rates)</span>
         <span>${formatCurrency(po.tax_amount)}</span>
-      </div>
+      </div>` : ''}
       <div class="summary-row total">
         <span>Total Amount</span>
         <span>${formatCurrency(po.total_amount)}</span>

@@ -106,11 +106,18 @@
     --font-body: 'Archivo', system-ui, sans-serif;
     font-family: var(--font-body);
   }
-  /* Invoices: a bundled copy of Source Sans 3, so the invoice image never falls back to a wider font */
+  /* Invoices: bundled Roboto (regular and condensed widths), embedded in the invoice image so it
+     never falls back to another font */
   @font-face {
     font-family: 'Invoice Sans';
-    src: url('/fonts/invoice-SourceSans3.woff') format('woff');
-    font-weight: 200 900;
+    src: url('/fonts/invoice-Roboto.woff') format('woff');
+    font-weight: 100 900;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'Invoice Condensed';
+    src: url('/fonts/invoice-RobotoCondensed.woff') format('woff');
+    font-weight: 100 900;
     font-display: block;
   }
   /* Headings and prices: Archivo condensed, like shop signage (storefront and admin) */

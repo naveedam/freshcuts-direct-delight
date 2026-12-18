@@ -221,13 +221,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   // Basket badge: number of lines (12 eggs is one item, not twelve).
   const totalItems = items.length;
-  const lineTotal = (item: CartItem) => {
-    const basePrice = calculatePrice(item.product.price, item.quantity, item.product.pricingModel || 'weight_based');
-    const gstRate = item.product.gstRate || 0;
-    const gstType = item.product.gstType || 'Exempt';
-    const gst = (gstType === 'Taxable' && gstRate > 0) ? (basePrice * gstRate) / 100 : 0;
-    return basePrice + gst;
-  };
+  // Prices include GST, so the line costs exactly price × quantity.
+  const lineTotal = (item: CartItem) =>
+    calculatePrice(item.product.price, item.quantity, item.product.pricingModel || 'weight_based');
   const totalPrice = items.reduce(
     (sum, item) => sum + (seafood.isHidden(item.product.category) ? 0 : lineTotal(item)), 0,
   );

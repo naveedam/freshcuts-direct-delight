@@ -1,3 +1,4 @@
+import { splitGstInclusive, isTaxable } from '@/lib/gst-inclusive';
 import { supabase } from '@/integrations/supabase/client';
 import { istDateOf, istDayEnd, istDayStart, istToday } from '@/lib/ist';
 import { fetchAllRows } from '@/lib/supabase-paginate';
@@ -142,7 +143,7 @@ export async function syncPOsFromWeightAdjustment(orderId: string): Promise<{ su
   try {
     const { data: orderItems, error: itemsError } = await supabase
       .from('order_items')
-      .select('id, product_id, product_name, actual_weight, vendor_supplied_weight, quantity, vendor_id, vendor_cost')
+      .select('id, product_id, product_name, actual_weight, vendor_supplied_weight, quantity, vendor_id, vendor_cost, gst_rate, gst_type')
       .eq('order_id', orderId)
       .not('vendor_id', 'is', null)
       .or('quantity.gt.0,total_price.gt.0'); // lines removed from the order (zeroed) don't go on POs
@@ -232,9 +233,14 @@ export async function syncPOsFromWeightAdjustment(orderId: string): Promise<{ su
           : (mappedCost && mappedCost > 0)
             ? mappedCost
             : lineCost;
-        const totalCost = actualQty * unitCost;
-        const gstRate = item.product_id ? (gstMap[item.product_id] ?? 0) : 0;
-        const taxAmount = Math.round(totalCost * gstRate) / 100;
+        // GST %: the rate on the order line (what the customer was charged), else the product's.
+        // Vendor rates include GST too, so the line's amount stays quantity × rate: total_cost is
+        // the value before GST and tax_amount the GST inside it.
+        const lineGst = isTaxable((item as any).gst_type, (item as any).gst_rate) ? Number((item as any).gst_rate) : 0;
+        const gstRate = lineGst || (item.product_id ? (gstMap[item.product_id] ?? 0) : 0);
+        const split = splitGstInclusive(actualQty * unitCost, 'taxable', gstRate, false);
+        const totalCost = split.taxableValue;
+        const taxAmount = split.tax;
 
         // The PO line for this exact order line (two lines of the same product on one order each
         // have their own). Older lines without an order-line link are matched by product name.
@@ -272,11 +278,12 @@ export async function syncPOsFromWeightAdjustment(orderId: string): Promise<{ su
               unit_cost: unitCost,
               total_cost: totalCost,
               tax_amount: taxAmount,
+              gst_rate: gstRate,
               actual_received_weight: actualQty,
               received_quantity: Math.max(1, Math.round(actualQty)),
               received_at: now,
               order_item_id: item.id,
-            })
+            } as any)
             .eq('id', existing.id);
         } else {
           // Insert new line item
@@ -290,12 +297,13 @@ export async function syncPOsFromWeightAdjustment(orderId: string): Promise<{ su
               unit_cost: unitCost,
               total_cost: totalCost,
               tax_amount: taxAmount,
+              gst_rate: gstRate,
               actual_received_weight: actualQty,
               received_quantity: Math.max(1, Math.round(actualQty)),
               received_at: now,
               order_id: orderId,
               order_item_id: item.id,
-            });
+            } as any);
         }
       }
 

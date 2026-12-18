@@ -1,4 +1,5 @@
 import type { PricingModel } from '@/types/product';
+import { splitGstInclusive } from '@/lib/gst-inclusive';
 import { calculatePrice, getTotalWeightKg } from '@/lib/weight-utils';
 
 /**
@@ -99,19 +100,9 @@ export function calculateAdminLineGST(
   item: AdminLineItem,
   isIGST: boolean,
 ): { taxableValue: number; cgst: number; sgst: number; igst: number; total: number } {
-  const taxableValue = item.quantity * item.unit_price;
-
-  if (item.gst_type === 'Exempt' || item.gst_type === 'Nil-rated') {
-    return { taxableValue, cgst: 0, sgst: 0, igst: 0, total: taxableValue };
-  }
-
-  const gstAmount = (taxableValue * item.gst_rate) / 100;
-
-  if (isIGST) {
-    return { taxableValue, cgst: 0, sgst: 0, igst: gstAmount, total: taxableValue + gstAmount };
-  }
-  const halfGst = gstAmount / 2;
-  return { taxableValue, cgst: halfGst, sgst: halfGst, igst: 0, total: taxableValue + gstAmount };
+  // Rates include GST: the line costs quantity × rate; the GST is the part of it.
+  const g = splitGstInclusive(item.quantity * item.unit_price, item.gst_type, item.gst_rate, isIGST);
+  return { taxableValue: g.taxableValue, cgst: g.cgst, sgst: g.sgst, igst: g.igst, total: g.total };
 }
 
 /**
