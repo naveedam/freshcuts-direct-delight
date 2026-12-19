@@ -220,7 +220,7 @@ export function ExecutiveSummaryContent() {
             <ResponsiveContainer width="100%" height={260}>
               <LineChart data={monthly}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="monthLabel" tick={{ fontSize: 12 }} />
+                <XAxis dataKey="monthLabel" tick={{ fontSize: 11 }} interval={0} />
                 <YAxis tick={{ fontSize: 12 }} />
                 <Tooltip />
                 <Legend />
@@ -236,7 +236,7 @@ export function ExecutiveSummaryContent() {
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={monthly}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="monthLabel" tick={{ fontSize: 12 }} />
+                <XAxis dataKey="monthLabel" tick={{ fontSize: 11 }} interval={0} />
                 <YAxis tick={{ fontSize: 12 }} />
                 <Tooltip formatter={(v: number) => formatCurrency(v)} />
                 <Bar dataKey="revenue" name="Revenue" fill="#16a34a" />
@@ -255,7 +255,7 @@ export function ExecutiveSummaryContent() {
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={monthly}>
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="monthLabel" tick={{ fontSize: 12 }} />
+              <XAxis dataKey="monthLabel" tick={{ fontSize: 11 }} interval={0} />
               <YAxis tick={{ fontSize: 12 }} />
               <Tooltip />
               <Legend />
