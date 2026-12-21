@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { formatIST, istDayEnd, istDayStart } from '@/lib/ist';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -48,9 +49,13 @@ export default function PurchaseOrdersAdmin({ embedded = false }: { embedded?: b
   const [toDate, setToDate] = useState<string>('');
   const [vendorSummaryOpen, setVendorSummaryOpen] = useState(false);
   const [ledgerVendor, setLedgerVendor] = useState<{ id: string; name: string } | null>(null);
+  // Search by PO number. While it has text, the other filters are ignored so any PO can be found.
+  const [searchParams] = useSearchParams();
+  const [poSearch, setPoSearch] = useState<string>(searchParams.get('po') || '');
+  const poTerm = poSearch.trim();
 
   const { data: purchaseOrders, isLoading } = useQuery({
-    queryKey: ['admin', 'purchase-orders', statusFilter, paymentFilter, showArchived, fromDate, toDate, vendorFilter],
+    queryKey: ['admin', 'purchase-orders', statusFilter, paymentFilter, showArchived, fromDate, toDate, vendorFilter, poTerm],
     queryFn: async () => {
       // A fresh query per page, with a unique tie-breaker, so paging never skips or repeats rows.
       const build = () => {
@@ -62,6 +67,10 @@ export default function PurchaseOrdersAdmin({ embedded = false }: { embedded?: b
           `)
           .order('order_date', { ascending: false })
           .order('id', { ascending: true });
+        if (poTerm) {
+          // "1678", "01678" or "PO-2026-01678" all find PO-2026-01678
+          return query.ilike('po_number', `%${poTerm.replace(/[%_]/g, '')}%`);
+        }
         if (fromDate) query = query.gte('order_date', istDayStart(fromDate));
         if (toDate) query = query.lte('order_date', istDayEnd(toDate));
         if (vendorFilter !== 'all') query = query.eq('vendor_id', vendorFilter);
@@ -79,6 +88,20 @@ export default function PurchaseOrdersAdmin({ embedded = false }: { embedded?: b
       return data as unknown as PurchaseOrder[];
     }
   });
+
+  // Opened from the search at the top of the page (…?po=PO-2026-01678): show that PO straight away.
+  const [autoOpened, setAutoOpened] = useState(false);
+  const poParam = searchParams.get('po');
+  useEffect(() => {
+    if (poParam) { setPoSearch(poParam); setAutoOpened(false); }
+  }, [poParam]);
+  useEffect(() => {
+    const wanted = searchParams.get('po');
+    if (!wanted || autoOpened || !purchaseOrders) return;
+    const hit = purchaseOrders.find(po => po.po_number?.toLowerCase() === wanted.toLowerCase());
+    if (hit) setViewingPO(hit);
+    setAutoOpened(true);
+  }, [searchParams, purchaseOrders, autoOpened]);
 
   const { data: stats } = useQuery({
     queryKey: ['admin', 'purchase-order-stats'],
@@ -266,6 +289,25 @@ export default function PurchaseOrdersAdmin({ embedded = false }: { embedded?: b
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 items-center">
+          <div className="relative">
+            <Input
+              value={poSearch}
+              onChange={e => setPoSearch(e.target.value)}
+              placeholder="Search by PO no."
+              className="w-48 pr-8"
+              aria-label="Search by PO number"
+            />
+            {poSearch && (
+              <button
+                type="button"
+                onClick={() => setPoSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-sm"
+                aria-label="Clear PO search"
+              >
+                ×
+              </button>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <Label className="text-sm whitespace-nowrap">From</Label>
             <Input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="w-36" />

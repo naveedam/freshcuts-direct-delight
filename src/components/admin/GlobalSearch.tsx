@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Loader2, ShoppingCart, Receipt, CreditCard, Building2, X } from 'lucide-react';
+import { Search, Loader2, ShoppingCart, Receipt, CreditCard, Building2, X, Truck } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
 
-type Group = 'orders' | 'invoices' | 'payments' | 'flats';
+type Group = 'orders' | 'invoices' | 'payments' | 'flats' | 'pos';
 
 interface Result {
   id: string;
@@ -85,7 +85,15 @@ export function GlobalSearch() {
           .or(`full_name.ilike.${like},phone.ilike.${like},apartment_name.ilike.${like},flat_number.ilike.${like}`)
           .limit(10);
 
-        const [ordersRes, profilesRes] = await Promise.all([ordersP, profilesP]);
+        // Purchase orders by PO number ("1678", "PO-2026-01678")
+        const posP = supabase
+          .from('purchase_orders')
+          .select('id, po_number, order_date, total_amount, paid_amount, payment_status, status, vendor:vendors(name)')
+          .ilike('po_number', like)
+          .order('order_date', { ascending: false })
+          .limit(10);
+
+        const [ordersRes, profilesRes, posRes] = await Promise.all([ordersP, profilesP, posP]);
         const ordersBase = ordersRes.data || [];
 
         // Fetch orders for matched profile users
@@ -198,8 +206,16 @@ export function GlobalSearch() {
             } as Result;
           });
 
+        const poResults: Result[] = ((posRes as any).data || []).map((po: any) => ({
+          id: `po-${po.id}`,
+          group: 'pos',
+          title: po.po_number,
+          subtitle: `${po.vendor?.name || 'Vendor'} • ${new Date(po.order_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} • ₹${Number(po.total_amount || 0).toFixed(0)} • ${po.payment_status || po.status}`,
+          navigate: `/admin/vendors?tab=purchase-orders&po=${encodeURIComponent(po.po_number)}`,
+        }));
+
         if (cancelled) return;
-        setResults([...orderResults, ...invoiceResults, ...flatResults, ...paymentResults]);
+        setResults([...poResults, ...orderResults, ...invoiceResults, ...flatResults, ...paymentResults]);
       } catch (e) {
         console.error('Global search failed', e);
       } finally {
@@ -213,7 +229,7 @@ export function GlobalSearch() {
   }, [debounced]);
 
   const grouped = useMemo(() => {
-    const g: Record<Group, Result[]> = { orders: [], invoices: [], payments: [], flats: [] };
+    const g: Record<Group, Result[]> = { pos: [], orders: [], invoices: [], payments: [], flats: [] };
     results.forEach((r) => g[r.group].push(r));
     return g;
   }, [results]);
@@ -223,6 +239,7 @@ export function GlobalSearch() {
     invoices: { label: 'Invoices', icon: Receipt },
     payments: { label: 'Payments', icon: CreditCard },
     flats: { label: 'Flats', icon: Building2 },
+    pos: { label: 'Purchase orders', icon: Truck },
   };
 
   const total = results.length;
@@ -238,7 +255,7 @@ export function GlobalSearch() {
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          placeholder="Search orders, invoices, flats, payments... (Ctrl+K)"
+          placeholder="Search orders, invoices, POs, flats, payments... (Ctrl+K)"
           className="pl-9 pr-9 h-9"
         />
         {query && (
