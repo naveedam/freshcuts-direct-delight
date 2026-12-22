@@ -56,6 +56,11 @@ interface VendorLine {
   unit_cost: number;
   total: number;
   customer: string | null;
+  invoice_number: string | null;
+  order_id: string | null;
+  sold_weight: number | null;
+  sale_rate: number | null;
+  sale_total: number | null;
 }
 
 const rs = (n: number | null | undefined) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
@@ -358,28 +363,69 @@ export default function DayCloseAdmin() {
                     {expanded && (
                       <div className="mt-3 overflow-x-auto">
                         {linesLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
-                          <Table>
+                          <>
+                          <Table className="text-sm">
                             <TableHeader>
                               <TableRow>
-                                <TableHead>PO</TableHead><TableHead>Item</TableHead><TableHead>Customer</TableHead>
-                                <TableHead className="text-right">Weight</TableHead><TableHead className="text-right">Rate</TableHead><TableHead className="text-right">Amount</TableHead>
+                                <TableHead rowSpan={2}>PO</TableHead>
+                                <TableHead rowSpan={2}>Invoice</TableHead>
+                                <TableHead rowSpan={2}>Customer</TableHead>
+                                <TableHead rowSpan={2}>Item</TableHead>
+                                <TableHead colSpan={3} className="border-l text-center">Bought</TableHead>
+                                <TableHead colSpan={3} className="border-l text-center">Sold</TableHead>
+                                <TableHead rowSpan={2} className="border-l text-right">Margin</TableHead>
+                              </TableRow>
+                              <TableRow>
+                                <TableHead className="border-l text-right">Weight</TableHead><TableHead className="text-right">Rate</TableHead><TableHead className="text-right">Amount</TableHead>
+                                <TableHead className="border-l text-right">Weight</TableHead><TableHead className="text-right">Rate</TableHead><TableHead className="text-right">Amount</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
-                              {(vendorLines || []).map((l, i) => (
-                                <TableRow key={i}>
-                                  <TableCell>
-                                    <Link className="text-primary hover:underline" to={`/admin/vendors?tab=purchase-orders&po=${encodeURIComponent(l.po_number)}`}>{l.po_number}</Link>
-                                  </TableCell>
-                                  <TableCell>{l.product_name}</TableCell>
-                                  <TableCell className="text-muted-foreground">{l.customer || '—'}</TableCell>
-                                  <TableCell className="text-right tabular-nums">{Number(l.weight) > 0 ? wt(Number(l.weight)) : ''}</TableCell>
-                                  <TableCell className="text-right tabular-nums">{Number(l.unit_cost) > 0 ? rate(Number(l.unit_cost)) : ''}</TableCell>
-                                  <TableCell className="text-right tabular-nums">{rs(l.total)}</TableCell>
-                                </TableRow>
-                              ))}
+                              {(vendorLines || []).map((l, i) => {
+                                const sold = l.sale_total != null;
+                                const margin = sold ? Number(l.sale_total) - Number(l.total) : null;
+                                const wDiff = sold && Number(l.weight) > 0 && Number(l.sold_weight) > 0
+                                  && Math.abs(Number(l.weight) - Number(l.sold_weight)) >= 0.001;
+                                return (
+                                  <TableRow key={i}>
+                                    <TableCell>
+                                      <Link className="text-primary hover:underline" to={`/admin/vendors?tab=purchase-orders&po=${encodeURIComponent(l.po_number)}`}>{l.po_number}</Link>
+                                    </TableCell>
+                                    <TableCell>
+                                      {l.order_id ? (
+                                        <Link className="text-primary hover:underline" to={`/admin/orders?orderId=${l.order_id}`}>{l.invoice_number || 'Order'}</Link>
+                                      ) : <span className="text-muted-foreground">Not linked</span>}
+                                    </TableCell>
+                                    <TableCell className="text-muted-foreground">{l.customer || '—'}</TableCell>
+                                    <TableCell>{l.product_name}</TableCell>
+                                    <TableCell className={`border-l text-right tabular-nums ${wDiff ? 'font-semibold text-amber-700' : ''}`}>{Number(l.weight) > 0 ? wt(Number(l.weight)) : ''}</TableCell>
+                                    <TableCell className="text-right tabular-nums">{Number(l.unit_cost) > 0 ? rate(Number(l.unit_cost)) : ''}</TableCell>
+                                    <TableCell className="text-right tabular-nums">{rs(l.total)}</TableCell>
+                                    <TableCell className={`border-l text-right tabular-nums ${wDiff ? 'font-semibold text-amber-700' : ''}`}>{sold && Number(l.sold_weight) > 0 ? wt(Number(l.sold_weight)) : ''}</TableCell>
+                                    <TableCell className="text-right tabular-nums">{sold && Number(l.sale_rate) > 0 ? rate(Number(l.sale_rate)) : ''}</TableCell>
+                                    <TableCell className="text-right tabular-nums">{sold ? rs(l.sale_total) : ''}</TableCell>
+                                    <TableCell className={`border-l text-right tabular-nums ${margin != null && margin < 0 ? 'font-semibold text-red-700' : ''}`}>{margin != null ? rs(margin) : ''}</TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                              {(vendorLines || []).length > 0 && (() => {
+                                const bought = (vendorLines || []).reduce((t, l) => t + (Number(l.total) || 0), 0);
+                                const soldLines = (vendorLines || []).filter((l) => l.sale_total != null);
+                                const soldAmt = soldLines.reduce((t, l) => t + (Number(l.sale_total) || 0), 0);
+                                const soldCost = soldLines.reduce((t, l) => t + (Number(l.total) || 0), 0);
+                                return (
+                                  <TableRow className="font-semibold">
+                                    <TableCell colSpan={4}>Total</TableCell>
+                                    <TableCell colSpan={3} className="border-l text-right tabular-nums">{rs(bought)}</TableCell>
+                                    <TableCell colSpan={3} className="border-l text-right tabular-nums">{rs(soldAmt)}</TableCell>
+                                    <TableCell className="border-l text-right tabular-nums">{rs(soldAmt - soldCost)}</TableCell>
+                                  </TableRow>
+                                );
+                              })()}
                             </TableBody>
                           </Table>
+                          <p className="mt-1 text-xs text-muted-foreground">Weights in amber differ between what was bought and what was sold. Margin is on linked lines only.</p>
+                          </>
                         )}
                       </div>
                     )}
