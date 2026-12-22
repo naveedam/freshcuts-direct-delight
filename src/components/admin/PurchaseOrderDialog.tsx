@@ -14,6 +14,7 @@ import { formatCurrency } from '@/lib/currency';
 import { PurchaseOrder, Vendor, PurchaseOrderItem } from '@/types/vendor';
 import { format } from 'date-fns';
 import { istDayStart, istToday } from '@/lib/ist';
+import { useEntryCheckGate } from './EntryCheckGate';
 
 interface POLineItem {
   product_id: string | null;
@@ -261,20 +262,34 @@ export function PurchaseOrderDialog({ open, onOpenChange, purchaseOrder }: Purch
     }
   });
 
-  const handleSave = (status: 'draft' | 'sent') => {
+  const entryGate = useEntryCheckGate('Purchase order');
+  const handleSave = async (status: 'draft' | 'sent') => {
     if (!vendorId) { toast.error('Please select a vendor'); return; }
     if (items.length === 0) { toast.error('Please add at least one item'); return; }
     if (items.some(item => !item.product_name)) { toast.error('All items must have a product name'); return; }
+    const vendorName = vendors?.find((v) => v.id === vendorId)?.name ?? null;
+    const ok = await entryGate.confirm(
+      items.map((i) => ({
+        product_name: i.product_name,
+        quantity: i.ordered_quantity,
+        unit_cost: i.unit_cost,
+        vendor_id: vendorId,
+        vendor_name: vendorName,
+      })),
+      { ref: purchaseOrder?.po_number ?? vendorName ?? undefined, isPurchase: true },
+    );
+    if (!ok) return;
     if (isEditing) { updateMutation.mutate(status); } else { createMutation.mutate(status); }
   };
 
-  const isPending = createMutation.isPending || updateMutation.isPending;
+  const isPending = createMutation.isPending || updateMutation.isPending || entryGate.checking;
 
   // Check if items have mixed units
   const hasWeightItems = items.some(i => i.pricing_model === 'weight_based');
   const hasUnitItems = items.some(i => i.pricing_model === 'unit_based');
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
@@ -476,5 +491,7 @@ export function PurchaseOrderDialog({ open, onOpenChange, purchaseOrder }: Purch
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {entryGate.element}
+    </>
   );
 }

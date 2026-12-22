@@ -31,6 +31,7 @@ const FinancialYearsAdmin = lazy(() => import("./pages/admin/FinancialYearsAdmin
 const DeliveryRunsAdmin = lazy(() => import("./pages/admin/DeliveryRunsAdmin"));
 const SearchAdmin = lazy(() => import("./pages/admin/SearchAdmin"));
 const LapsedCustomersAdmin = lazy(() => import("./pages/admin/LapsedCustomersAdmin"));
+const DayCloseAdmin = lazy(() => import("./pages/admin/DayCloseAdmin"));
 const AssistantAdmin = lazy(() => import("./pages/admin/AssistantAdmin"));
 const OrderHistory = lazy(() => import("./pages/account/OrderHistory"));
 const OrderDetails = lazy(() => import("./pages/account/OrderDetails"));
@@ -99,6 +100,7 @@ const App = () => (
               <Route path="/admin/delivery-runs" element={<RequireAdmin><DeliveryRunsAdmin /></RequireAdmin>} />
               <Route path="/admin/search" element={<RequireAdmin><SearchAdmin /></RequireAdmin>} />
               <Route path="/admin/customers-not-ordering" element={<RequireAdmin><LapsedCustomersAdmin /></RequireAdmin>} />
+              <Route path="/admin/day-close" element={<RequireAdmin><DayCloseAdmin /></RequireAdmin>} />
               <Route path="/admin/assistant" element={<RequireAdmin><AssistantAdmin /></RequireAdmin>} />
               
               {/* Account Routes */}

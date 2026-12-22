@@ -31,8 +31,9 @@ export function checkLine(i: LineCheckInput): string[] {
   if (i.vendor > 0 && i.actual > 0 && ratio(i.vendor, i.actual) >= 1.25 && Math.abs(i.vendor - i.actual) > 0.05) {
     out.push(`Vendor weight ${fmt(i.vendor)} ${unit} vs actual ${fmt(i.actual)} ${unit}${decimalHint(i.vendor, i.actual)}`);
   }
-  // Actual far from what was ordered.
-  if (i.actual > 0 && i.ordered > 0 && ratio(i.actual, i.ordered) >= 2) {
+  // Actual far from what was ordered (30% or more, and at least 0.25 kg / 1 unit apart).
+  if (i.actual > 0 && i.ordered > 0 && ratio(i.actual, i.ordered) >= 1.3
+      && Math.abs(i.actual - i.ordered) >= (i.isUnit ? 1 : 0.25)) {
     out.push(`Actual ${fmt(i.actual)} ${unit} vs ordered ${fmt(i.ordered)} ${unit}${decimalHint(i.actual, i.ordered)}`);
   }
   // Big change from what was saved before (corrections).

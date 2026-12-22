@@ -24,6 +24,7 @@ import { FlatAutocomplete } from './FlatAutocomplete';
 import { useOrderPricing } from '@/lib/seafood-rate';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Info } from 'lucide-react';
+import { useEntryCheckGate } from './EntryCheckGate';
 
 interface OrderLineItem {
   product_id: string | null;
@@ -567,7 +568,22 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
     }
   });
 
-  const handleSubmit = () => {
+  const entryGate = useEntryCheckGate('New order');
+  const handleSubmit = async () => {
+    const ok = await entryGate.confirm(
+      lineItems
+        .filter((l) => l.product_name && l.quantity > 0)
+        .map((l) => ({
+          product_name: l.product_name,
+          quantity: l.quantity,
+          unit_price: l.unit_price,
+          unit_cost: l.vendor_cost || null,
+          vendor_id: l.vendor_id,
+          vendor_name: vendors?.find((v: any) => v.id === l.vendor_id)?.name ?? null,
+        })),
+      { ref: [flatNumber, buildingName].filter(Boolean).join(' ') || customerPhone || undefined },
+    );
+    if (!ok) return;
     createOrderMutation.mutate();
   };
 
@@ -956,9 +972,9 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={createOrderMutation.isPending}
+              disabled={createOrderMutation.isPending || entryGate.checking}
             >
-              {createOrderMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {(createOrderMutation.isPending || entryGate.checking) && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Create Order
             </Button>
           </div>
@@ -1108,6 +1124,7 @@ export function NewOrderDialog({ open, onOpenChange, prefill }: NewOrderDialogPr
         </div>
       </DialogContent>
     </Dialog>
+    {entryGate.element}
     </>
   );
 }

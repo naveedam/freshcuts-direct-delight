@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, Fragment } from 'react';
 import { splitGstInclusive } from '@/lib/gst-inclusive';
 import { checkLine } from '@/lib/weight-checks';
+import { checkEntryLine, PriceStats, statsKey } from '@/lib/entry-checks';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -232,6 +233,28 @@ export function WeightAdjustmentDialog({
   };
 
   // Catch slips such as 13 kg typed for 1.3 kg before they reach the invoice, PO and margins.
+  // usual selling rates, to catch a mistyped price (₹62 instead of ₹620)
+  const statNames = useMemo(
+    () => [...new Set((orderItems || []).map((i) => i.product_name).filter(Boolean))].sort(),
+    [orderItems],
+  );
+  const { data: priceStats } = useQuery({
+    queryKey: ['entry-price-stats', statNames],
+    enabled: open && statNames.length > 0,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('entry_price_stats' as any, { p_names: statNames });
+      if (error) return [] as PriceStats[];
+      return ((data as any[]) || []).map((r) => ({
+        ...r,
+        sale_median: r.sale_median == null ? null : Number(r.sale_median),
+        cost_median: r.cost_median == null ? null : Number(r.cost_median),
+        sale_n: Number(r.sale_n) || 0,
+        cost_n: Number(r.cost_n) || 0,
+      })) as PriceStats[];
+    },
+  });
+
   const warnings = useMemo(() => {
     const out: Record<string, string[]> = {};
     for (const item of orderItems || []) {
@@ -251,10 +274,16 @@ export function WeightAdjustmentDialog({
         savedPrice: order?.weight_finalized ? Number(item.unit_price) : null,
         isUnit: getItemPricingModel(item) === 'unit_based',
       });
+      const stat = priceStats?.find((p) => p.product_name === statsKey(item.product_name));
+      const price = parseFloat(a.price) || Number(item.unit_price) || 0;
+      for (const w of checkEntryLine({ product_name: item.product_name, unit_price: price, quantity: actual }, stat
+        ? { ...stat, qty_median: null, usual_vendor_id: null } : undefined)) {
+        if (!w.startsWith('Selling price is ₹0')) list.push(w);
+      }
       if (list.length) out[item.id] = list;
     }
     return out;
-  }, [orderItems, adjustedItems, vendorWeights, order?.weight_finalized]);
+  }, [orderItems, adjustedItems, vendorWeights, order?.weight_finalized, priceStats]);
   const warningCount = Object.values(warnings).reduce((s, l) => s + l.length, 0);
   const [confirmOpen, setConfirmOpen] = useState(false);
 

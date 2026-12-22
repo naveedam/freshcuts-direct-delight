@@ -20,6 +20,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Trash2, Loader2, AlertTriangle, Truck } from 'lucide-react';
 import { toast } from 'sonner';
+import { useEntryCheckGate } from './EntryCheckGate';
 
 interface OrderItem {
   id: string;
@@ -299,6 +300,32 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
     });
   };
 
+  const entryGate = useEntryCheckGate('Edit order');
+  const handleSave = async () => {
+    // only lines that are new or changed are checked
+    const changed = items.filter((it) => {
+      if (it._removed || !it.product_name || !(it.quantity > 0)) return false;
+      const orig = it.id ? orderItems.find((o) => o.id === it.id) : null;
+      if (!orig) return true;
+      return Number(orig.unit_price) !== it.unit_price || Number(orig.quantity) !== it.quantity
+        || ((orig as any).vendor_id ?? null) !== (it.vendor_id ?? null)
+        || (Number((orig as any).vendor_cost) || 0) !== (it.vendor_cost || 0);
+    });
+    const ok = await entryGate.confirm(
+      changed.map((l) => ({
+        product_name: l.product_name,
+        quantity: l.quantity,
+        unit_price: l.unit_price,
+        unit_cost: l.vendor_cost || null,
+        vendor_id: l.vendor_id,
+        vendor_name: vendors?.find((v: any) => v.id === l.vendor_id)?.name ?? null,
+      })),
+      { ref: order?.id },
+    );
+    if (!ok) return;
+    saveMutation.mutate();
+  };
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!order || !user) throw new Error('Missing order or user');
@@ -489,6 +516,7 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
   });
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[min(96vw,1200px)] max-h-[92dvh] flex flex-col">
         <DialogHeader>
@@ -730,8 +758,8 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
-                {saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              <Button onClick={handleSave} disabled={saveMutation.isPending || entryGate.checking}>
+                {(saveMutation.isPending || entryGate.checking) && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Save Changes
               </Button>
             </DialogFooter>
@@ -739,5 +767,7 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
         )}
       </DialogContent>
     </Dialog>
+    {entryGate.element}
+    </>
   );
 }
