@@ -61,11 +61,32 @@ interface VendorLine {
   sold_weight: number | null;
   sale_rate: number | null;
   sale_total: number | null;
+  is_unit: boolean | null;
+  unit: string | null;
 }
 
 const rs = (n: number | null | undefined) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 const rate = (n: number) => '₹' + (Math.round(n * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const wt = (n: number) => String(Math.round(n * 1000) / 1000);
+// The unit a line is counted in, from the product: items sold by weight are in kg; items sold by
+// count use the product's own unit (piece, box, pack, rack, dozen, …). "each"/"piece" read as "pc".
+const unitOf = (l: { is_unit: boolean | null; unit: string | null }) => {
+  if (!l.is_unit) return 'kg';
+  const u = (l.unit || '').trim().toLowerCase().replace(/^per\s+/, '').replace(/^1\s+/, '');
+  if (!u || ['each', 'piece', 'pieces', 'pc', 'pcs', 'unit', 'units', 'nos', 'no'].includes(u)) return 'pc';
+  return u;
+};
+const plural = (u: string, n: number) => {
+  if (n === 1 || u === 'kg' || u === 'g' || u === 'dozen' || u.endsWith('s')) return u;
+  if (/(x|ch|sh)$/.test(u)) return u + 'es';
+  return u + 's';
+};
+const qtyLabel = (n: number, l: { is_unit: boolean | null; unit: string | null }) => {
+  const u = unitOf(l);
+  if (u === 'kg') return `${wt(n)} kg`;
+  const q = Math.round(n * 1000) / 1000;
+  return `${q} ${plural(u, q)}`;
+};
 const dayLabel = (d: string) =>
   new Date(`${d}T00:00:00+05:30`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const VENDOR_KEYS = new Set(['vendor_unconfirmed', 'vendor_changed', 'vendor_disputed']);
@@ -214,7 +235,7 @@ function DayView() {
       const w = Number(l.weight);
       const r = Number(l.unit_cost);
       parts.push(r > 0 && w > 0
-        ? `• ${l.product_name}: ${wt(w)} × ${rate(r)} = ${rs(l.total)}`
+        ? `• ${l.product_name}: ${qtyLabel(w, l)} × ${rate(r)}/${unitOf(l)} = ${rs(l.total)}`
         : `• ${l.product_name}: ${rs(l.total)}`);
     }
     parts.push('', `*Total ${rs(v.total)}*`, '', 'Please check and reply OK, or tell us what is different.');
@@ -354,8 +375,8 @@ function DayView() {
                                 <TableHead rowSpan={2} className="border-l text-right">Margin</TableHead>
                               </TableRow>
                               <TableRow>
-                                <TableHead className="border-l text-right">Weight</TableHead><TableHead className="text-right">Rate</TableHead><TableHead className="text-right">Amount</TableHead>
-                                <TableHead className="border-l text-right">Weight</TableHead><TableHead className="text-right">Rate</TableHead><TableHead className="text-right">Amount</TableHead>
+                                <TableHead className="border-l text-right">Qty</TableHead><TableHead className="text-right">Rate</TableHead><TableHead className="text-right">Amount</TableHead>
+                                <TableHead className="border-l text-right">Qty</TableHead><TableHead className="text-right">Rate</TableHead><TableHead className="text-right">Amount</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -376,11 +397,11 @@ function DayView() {
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">{l.customer || '—'}</TableCell>
                                     <TableCell>{l.product_name}</TableCell>
-                                    <TableCell className={`border-l text-right tabular-nums ${wDiff ? 'font-semibold text-amber-700' : ''}`}>{Number(l.weight) > 0 ? wt(Number(l.weight)) : ''}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{Number(l.unit_cost) > 0 ? rate(Number(l.unit_cost)) : ''}</TableCell>
+                                    <TableCell className={`border-l text-right tabular-nums ${wDiff ? 'font-semibold text-amber-700' : ''}`}>{Number(l.weight) > 0 ? qtyLabel(Number(l.weight), l) : ''}</TableCell>
+                                    <TableCell className="text-right tabular-nums">{Number(l.unit_cost) > 0 ? `${rate(Number(l.unit_cost))}/${unitOf(l)}` : ''}</TableCell>
                                     <TableCell className="text-right tabular-nums">{rs(l.total)}</TableCell>
-                                    <TableCell className={`border-l text-right tabular-nums ${wDiff ? 'font-semibold text-amber-700' : ''}`}>{sold && Number(l.sold_weight) > 0 ? wt(Number(l.sold_weight)) : ''}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{sold && Number(l.sale_rate) > 0 ? rate(Number(l.sale_rate)) : ''}</TableCell>
+                                    <TableCell className={`border-l text-right tabular-nums ${wDiff ? 'font-semibold text-amber-700' : ''}`}>{sold && Number(l.sold_weight) > 0 ? qtyLabel(Number(l.sold_weight), l) : ''}</TableCell>
+                                    <TableCell className="text-right tabular-nums">{sold && Number(l.sale_rate) > 0 ? `${rate(Number(l.sale_rate))}/${unitOf(l)}` : ''}</TableCell>
                                     <TableCell className="text-right tabular-nums">{sold ? rs(l.sale_total) : ''}</TableCell>
                                     <TableCell className={`border-l text-right tabular-nums ${margin != null && margin < 0 ? 'font-semibold text-red-700' : ''}`}>{margin != null ? rs(margin) : ''}</TableCell>
                                   </TableRow>
@@ -402,7 +423,7 @@ function DayView() {
                               })()}
                             </TableBody>
                           </Table>
-                          <p className="mt-1 text-xs text-muted-foreground">Weights in amber differ between what was bought and what was sold. Margin is on linked lines only.</p>
+                          <p className="mt-1 text-xs text-muted-foreground">Quantities in amber differ between what was bought and what was sold. Margin is on linked lines only.</p>
                           </>
                         )}
                       </div>

@@ -97,12 +97,15 @@ const quantityFields = (data: ProductForm) => ({
   custom_cut: data.custom_cut,
 });
 
+// Units a product can be sold in. Items sold by weight use kg; items sold by count use one of the others.
+const PRODUCT_UNITS = ['kg', 'piece', 'box', 'pack', 'dozen', 'tray', 'rack'];
+
 const defaultForm: ProductForm = {
   name: '',
   description: '',
   price: '',
   category: 'lamb',
-  unit: 'per lb',
+  unit: 'kg',
   in_stock: true,
   stock_quantity: '0',
   image_url: '',
@@ -511,11 +514,12 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="per lb">per lb</SelectItem>
-                        <SelectItem value="each">each</SelectItem>
-                        <SelectItem value="per pack">per pack</SelectItem>
-                        <SelectItem value="per rack">per rack</SelectItem>
-                        <SelectItem value="kg">kg</SelectItem>
+                        {PRODUCT_UNITS.map((u) => (
+                          <SelectItem key={u} value={u}>{u}</SelectItem>
+                        ))}
+                        {form.unit && !PRODUCT_UNITS.includes(form.unit) && (
+                          <SelectItem value={form.unit}>{form.unit} (old)</SelectItem>
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
@@ -527,7 +531,12 @@ export default function ProductsAdmin({ embedded = false }: { embedded?: boolean
                       value={form.pricing_model}
                       onValueChange={(v: 'weight_based' | 'unit_based') =>
                         // grams and counts don't carry over between the two
-                        setForm({ ...form, pricing_model: v, ...(v !== form.pricing_model ? { min_order_qty: '', order_step: '' } : {}) })}
+                        setForm({
+                          ...form, pricing_model: v,
+                          ...(v !== form.pricing_model ? { min_order_qty: '', order_step: '' } : {}),
+                          // keep the unit in step: weight is always kg; switching to count starts at piece
+                          ...(v === 'weight_based' ? { unit: 'kg' } : form.unit === 'kg' ? { unit: 'piece' } : {}),
+                        })}
                     >
                       <SelectTrigger>
                         <SelectValue />
