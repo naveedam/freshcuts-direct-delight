@@ -70,11 +70,11 @@ const dayLabel = (d: string) =>
   new Date(`${d}T00:00:00+05:30`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const VENDOR_KEYS = new Set(['vendor_unconfirmed', 'vendor_changed', 'vendor_disputed']);
 
-export default function DayCloseAdmin() {
+function DayView() {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const today = istToday();
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') || '') ? (params.get('day') as string) : addDays(today, -1);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') || '') ? (params.get('day') as string) : today;
   const setDay = (d: string) => setParams((p) => { p.set('day', d); return p; }, { replace: true });
 
   const [okFor, setOkFor] = useState<Check | null>(null);
@@ -89,15 +89,6 @@ export default function DayCloseAdmin() {
   const [reopenReason, setReopenReason] = useState('');
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['day-close'] });
-
-  const { data: toClose } = useQuery({
-    queryKey: ['day-close', 'list'],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('days_to_close' as any);
-      if (error) throw error;
-      return (data as any[]) as { day: string; closed: boolean; open_items: number }[];
-    },
-  });
 
   const { data: checks, isLoading: checksLoading, error: checksError } = useQuery({
     queryKey: ['day-close', 'checks', day],
@@ -270,25 +261,12 @@ export default function DayCloseAdmin() {
   return (
     <AdminLayout>
       <div className="space-y-5">
-        <div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={() => setParams((p) => { p.delete('day'); p.set('month', day.slice(0, 7)); return p; })}>
+            <ChevronLeft className="mr-1 h-4 w-4" />All days
+          </Button>
           <h1 className="font-heading text-2xl font-bold">Close the day</h1>
-          <p className="text-sm text-muted-foreground">
-            Check the day's orders and purchases, confirm each vendor's list with them, and close the day once everything is fixed or explained.
-          </p>
         </div>
-
-        {/* Days waiting */}
-        {toClose && toClose.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-md border bg-amber-50 p-3 text-sm">
-            <span className="font-medium">Waiting to be closed:</span>
-            {toClose.map((d) => (
-              <Button key={d.day} size="sm" variant={d.day === day ? 'default' : 'outline'} onClick={() => setDay(d.day)}>
-                {new Date(`${d.day}T00:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}
-                {d.closed ? ' (changed after closing)' : ''}{d.open_items > 0 ? ` · ${d.open_items}` : ''}
-              </Button>
-            ))}
-          </div>
-        )}
 
         {/* Day picker and status */}
         <div className="flex flex-wrap items-center gap-3 rounded-md border bg-card p-4">
@@ -544,4 +522,143 @@ export default function DayCloseAdmin() {
       </Dialog>
     </AdminLayout>
   );
+}
+
+// ---------- month list ----------
+interface MonthRow {
+  day: string;
+  orders: number;
+  sales: number;
+  purchases: number;
+  vendors: number;
+  vendors_confirmed: number;
+  open_items: number;
+  ok_items: number;
+  checks_apply: boolean;
+  closed: boolean;
+  closed_at: string | null;
+}
+
+function MonthView() {
+  const [params, setParams] = useSearchParams();
+  const today = istToday();
+  const month = /^\d{4}-\d{2}$/.test(params.get('month') || '') ? (params.get('month') as string) : today.slice(0, 7);
+  const shiftMonth = (n: number) => {
+    const d = new Date(`${month}-01T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + n);
+    const m = d.toISOString().slice(0, 7);
+    setParams((p) => { p.set('month', m); return p; }, { replace: true });
+  };
+  const openDay = (d: string) => setParams((p) => { p.set('day', d); return p; });
+
+  const { data: rows, isLoading, error } = useQuery({
+    queryKey: ['day-close', 'month', month],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('day_close_month' as any, { p_month: `${month}-01` });
+      if (error) throw error;
+      return ((data as any[]) || []).map((r) => ({
+        ...r,
+        orders: Number(r.orders) || 0, sales: Number(r.sales) || 0, purchases: Number(r.purchases) || 0,
+        vendors: Number(r.vendors) || 0, vendors_confirmed: Number(r.vendors_confirmed) || 0,
+        open_items: Number(r.open_items) || 0, ok_items: Number(r.ok_items) || 0,
+      })) as MonthRow[];
+    },
+  });
+
+  const monthLabel = new Date(`${month}-01T00:00:00+05:30`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  const totals = (rows || []).reduce((t, r) => ({ sales: t.sales + r.sales, purchases: t.purchases + r.purchases }), { sales: 0, purchases: 0 });
+  const waiting = (rows || []).filter((r) => r.checks_apply && !r.closed && r.day < today && (r.orders > 0 || r.vendors > 0)).length;
+
+  const status = (r: MonthRow) => {
+    const active = r.orders > 0 || r.vendors > 0;
+    if (!active) return <span className="text-muted-foreground">No activity</span>;
+    if (!r.checks_apply) return <span className="text-muted-foreground">Before daily checks</span>;
+    if (r.closed && r.open_items > 0) return <Badge variant="outline" className="border-red-300 text-red-700">Changed after closing</Badge>;
+    if (r.closed) return <Badge className="bg-emerald-600 hover:bg-emerald-600"><Lock className="mr-1 h-3 w-3" />Closed</Badge>;
+    if (r.day === today) return <Badge variant="outline">Today</Badge>;
+    if (r.open_items === 0) return <Badge variant="outline" className="border-emerald-300 text-emerald-700">Ready to close</Badge>;
+    return <Badge variant="outline" className="border-amber-300 text-amber-700">Open</Badge>;
+  };
+
+  return (
+    <AdminLayout>
+      <div className="space-y-5">
+        <div>
+          <h1 className="font-heading text-2xl font-bold">Close the day</h1>
+          <p className="text-sm text-muted-foreground">Click a day to check it, confirm vendors and close it.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="icon" variant="outline" aria-label="Previous month" onClick={() => shiftMonth(-1)}><ChevronLeft className="h-4 w-4" /></Button>
+          <span className="min-w-[140px] text-center font-semibold">{monthLabel}</span>
+          <Button size="icon" variant="outline" aria-label="Next month" disabled={month >= today.slice(0, 7)} onClick={() => shiftMonth(1)}><ChevronRight className="h-4 w-4" /></Button>
+          <Button variant="outline" onClick={() => openDay(today)}>Open today</Button>
+          {waiting > 0 && <span className="text-sm text-amber-700">{waiting} day{waiting === 1 ? '' : 's'} waiting to be closed</span>}
+        </div>
+
+        {error && <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">Couldn't load the month: {(error as any).message}</div>}
+
+        <div className="overflow-x-auto rounded-md border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Day</TableHead>
+                <TableHead className="text-right">Orders</TableHead>
+                <TableHead className="text-right">Sales</TableHead>
+                <TableHead className="text-right">Purchases</TableHead>
+                <TableHead className="text-right">Vendors confirmed</TableHead>
+                <TableHead className="text-right">To fix or OK</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow><TableCell colSpan={7}><Loader2 className="h-5 w-5 animate-spin" /></TableCell></TableRow>
+              ) : (rows || []).map((r) => {
+                const active = r.orders > 0 || r.vendors > 0;
+                return (
+                  <TableRow
+                    key={r.day}
+                    tabIndex={0}
+                    role="link"
+                    onClick={() => openDay(r.day)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') openDay(r.day); }}
+                    className={`cursor-pointer ${r.day === today ? 'bg-primary/5' : ''} ${active ? '' : 'text-muted-foreground'}`}
+                  >
+                    <TableCell className="font-medium">{dayLabel(r.day)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.orders || ''}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.sales ? rs(r.sales) : ''}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.purchases ? rs(r.purchases) : ''}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {r.vendors > 0 && r.checks_apply ? (
+                        <span className={r.vendors_confirmed >= r.vendors ? 'text-emerald-700' : ''}>{r.vendors_confirmed} of {r.vendors}</span>
+                      ) : ''}
+                    </TableCell>
+                    <TableCell className={`text-right tabular-nums ${r.open_items > 0 ? 'font-semibold text-amber-700' : ''}`}>
+                      {r.checks_apply && active ? r.open_items : ''}
+                    </TableCell>
+                    <TableCell>{status(r)}</TableCell>
+                  </TableRow>
+                );
+              })}
+              {!isLoading && (rows || []).length > 0 && (
+                <TableRow className="font-semibold">
+                  <TableCell>Month</TableCell>
+                  <TableCell className="text-right tabular-nums">{(rows || []).reduce((t, r) => t + r.orders, 0)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(totals.sales)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{rs(totals.purchases)}</TableCell>
+                  <TableCell colSpan={3} />
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    </AdminLayout>
+  );
+}
+
+export default function DayCloseAdmin() {
+  const [params] = useSearchParams();
+  return params.get('day') ? <DayView /> : <MonthView />;
 }
