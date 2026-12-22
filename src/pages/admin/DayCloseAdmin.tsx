@@ -571,10 +571,10 @@ function MonthView() {
 
   const status = (r: MonthRow) => {
     const active = r.orders > 0 || r.vendors > 0;
-    if (!active) return <span className="text-muted-foreground">No activity</span>;
-    if (!r.checks_apply) return <span className="text-muted-foreground">Before daily checks</span>;
     if (r.closed && r.open_items > 0) return <Badge variant="outline" className="border-red-300 text-red-700">Changed after closing</Badge>;
     if (r.closed) return <Badge className="bg-emerald-600 hover:bg-emerald-600"><Lock className="mr-1 h-3 w-3" />Closed</Badge>;
+    if (!active) return <span className="text-muted-foreground">No activity</span>;
+    if (!r.checks_apply) return <span className="text-muted-foreground">Before daily checks</span>;
     if (r.day === today) return <Badge variant="outline">Today</Badge>;
     if (r.open_items === 0) return <Badge variant="outline" className="border-emerald-300 text-emerald-700">Ready to close</Badge>;
     return <Badge variant="outline" className="border-amber-300 text-amber-700">Open</Badge>;
