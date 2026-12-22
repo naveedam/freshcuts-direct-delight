@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { Loader2, Plus, IndianRupee, CreditCard } from 'lucide-react';
+import { Loader2, Plus, IndianRupee, CreditCard, Pencil } from 'lucide-react';
 import { formatCurrency } from '@/lib/currency';
 
 interface OrderPaymentDialogProps {
@@ -102,6 +102,30 @@ export function OrderPaymentDialog({ open, onOpenChange, order, partyDue }: Orde
       setShowSettle(false);
       setSettleReason('');
       onOpenChange(false);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  // Correct a payment entered for the wrong amount (or remove it). The reason is kept.
+  const [editing, setEditing] = useState<{ id: string; old: number; amount: string; reason: string } | null>(null);
+  const editMutation = useMutation({
+    mutationFn: async ({ remove }: { remove: boolean }) => {
+      if (!editing) return;
+      const newAmount = remove ? 0 : parseFloat(editing.amount);
+      if (!remove && (isNaN(newAmount) || newAmount < 0)) throw new Error('Enter a valid amount');
+      if (editing.reason.trim().length < 3) throw new Error('Give a reason, e.g. customer paid ₹1,000 less');
+      const { error } = await supabase.rpc('edit_customer_payment' as any, {
+        p_payment_id: editing.id, p_new_amount: newAmount, p_reason: editing.reason.trim(),
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['customer_payments', order?.id] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'orders'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'all-customer-payments'] });
+      queryClient.invalidateQueries({ queryKey: ['party-ledger'] });
+      toast.success('Payment updated');
+      setEditing(null);
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -205,6 +229,7 @@ export function OrderPaymentDialog({ open, onOpenChange, order, partyDue }: Orde
                   <TableHead>Method</TableHead>
                   <TableHead>Ref</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="w-10"><span className="sr-only">Edit</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -218,6 +243,14 @@ export function OrderPaymentDialog({ open, onOpenChange, order, partyDue }: Orde
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{p.reference_number || '-'}</TableCell>
                     <TableCell className="text-right font-medium">{formatCurrency(Number(p.amount))}</TableCell>
+                    <TableCell className="p-1">
+                      <Button
+                        size="icon" variant="ghost" className="h-7 w-7" aria-label="Edit payment"
+                        onClick={() => setEditing({ id: p.id, old: Number(p.amount), amount: String(Number(p.amount)), reason: '' })}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -225,6 +258,34 @@ export function OrderPaymentDialog({ open, onOpenChange, order, partyDue }: Orde
           </div>
         ) : (
           <p className="text-sm text-muted-foreground text-center py-2">No payments recorded yet</p>
+        )}
+
+        {editing && (
+          <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50/50 p-3">
+            <div className="text-sm font-medium">Correct this payment (recorded as {formatCurrency(editing.old)})</div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">Amount actually received</Label>
+                <Input type="number" step="0.01" min="0" value={editing.amount}
+                  onChange={(e) => setEditing({ ...editing, amount: e.target.value })} />
+              </div>
+              <div>
+                <Label className="text-xs">Reason</Label>
+                <Input value={editing.reason} maxLength={500} placeholder="e.g. customer paid ₹1,000 less"
+                  onChange={(e) => setEditing({ ...editing, reason: e.target.value })} />
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-between gap-2">
+              <Button variant="ghost" size="sm" className="text-red-700" disabled={editMutation.isPending}
+                onClick={() => editMutation.mutate({ remove: true })}>Remove payment</Button>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => setEditing(null)}>Cancel</Button>
+                <Button size="sm" disabled={editMutation.isPending} onClick={() => editMutation.mutate({ remove: false })}>
+                  {editMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save
+                </Button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Add Payment Form */}
