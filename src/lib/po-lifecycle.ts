@@ -228,7 +228,7 @@ export async function syncPOsFromWeightAdjustment(orderId: string): Promise<{ su
         // to the manually-entered vendor_cost on the order item.
         const mappedCost = costMap[`${vendorId}:${item.product_id}`];
         const lineCost = Number(item.vendor_cost ?? 0);
-        const unitCost = (dailyPriced.has(`${vendorId}:${item.product_id}`) && lineCost > 0)
+        let unitCost = (dailyPriced.has(`${vendorId}:${item.product_id}`) && lineCost > 0)
           ? lineCost
           : (mappedCost && mappedCost > 0)
             ? mappedCost
@@ -239,8 +239,8 @@ export async function syncPOsFromWeightAdjustment(orderId: string): Promise<{ su
         const lineGst = isTaxable((item as any).gst_type, (item as any).gst_rate) ? Number((item as any).gst_rate) : 0;
         const gstRate = lineGst || (item.product_id ? (gstMap[item.product_id] ?? 0) : 0);
         const split = splitGstInclusive(actualQty * unitCost, 'taxable', gstRate, false);
-        const totalCost = split.taxableValue;
-        const taxAmount = split.tax;
+        let totalCost = split.taxableValue;
+        let taxAmount = split.tax;
 
         // The PO line for this exact order line (two lines of the same product on one order each
         // have their own). Older lines without an order-line link are matched by product name.
@@ -248,25 +248,40 @@ export async function syncPOsFromWeightAdjustment(orderId: string): Promise<{ su
         // take it off there, so the line moves to this vendor's PO instead of staying put.
         const { data: linked } = await (supabase as any)
           .from('purchase_order_items')
-          .select('id, purchase_order_id, purchase_orders!inner(vendor_id, status)')
+          .select('id, purchase_order_id, unit_cost, total_cost, tax_amount, quantity, actual_received_weight, purchase_orders!inner(vendor_id, status)')
           .eq('order_item_id', item.id);
-        let existing: { id: string } | null = null;
+        let existing: any = null;
         for (const l of (linked || []) as any[]) {
           if (l.purchase_orders?.status === 'cancelled') continue;
-          if (l.purchase_orders?.vendor_id === vendorId) { if (!existing) existing = { id: l.id }; continue; }
+          if (l.purchase_orders?.vendor_id === vendorId) { if (!existing) existing = l; continue; }
           await supabase.from('purchase_order_items').delete().eq('id', l.id);
           otherVendorPOs.add(l.purchase_order_id);
         }
         if (!existing) {
           ({ data: existing } = await supabase
             .from('purchase_order_items')
-            .select('id')
+            .select('id, unit_cost, total_cost, tax_amount, quantity, actual_received_weight')
             .eq('purchase_order_id', poId)
             .eq('order_id', orderId)
             .is('order_item_id', null)
             .eq('product_name', item.product_name)
             .limit(1)
             .maybeSingle());
+        }
+
+        // No rate known for this line (no supplier price, none on the order), but the PO line has an
+        // amount, e.g. ₹768 for 3 kg with the rate left empty: keep that rate (₹256/kg) rather than
+        // recalculating the line to ₹0.
+        if (existing && !(unitCost > 0)) {
+          const oldQty = Number(existing.actual_received_weight) > 0 ? Number(existing.actual_received_weight) : Number(existing.quantity);
+          const oldAmt = Number(existing.total_cost || 0) + Number(existing.tax_amount || 0);
+          const kept = Number(existing.unit_cost) > 0 ? Number(existing.unit_cost) : (oldQty > 0 ? oldAmt / oldQty : 0);
+          if (kept > 0) {
+            unitCost = Math.round(kept * 10000) / 10000;
+            const s2 = splitGstInclusive(actualQty * unitCost, 'taxable', gstRate, false);
+            totalCost = s2.taxableValue;
+            taxAmount = s2.tax;
+          }
         }
 
         if (existing?.id) {
