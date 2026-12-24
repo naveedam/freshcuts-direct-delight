@@ -373,9 +373,21 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
       // Update existing items
       for (const item of activeItems.filter((i) => i.id)) {
         const gst = calculateLineGST(item, isIGST);
+        // A changed quantity also moves the weighed / billed / vendor weights that were the same as
+        // the old quantity, so the invoice, the vendor PO and Close the Day all show the new figure.
+        // A weight recorded separately (e.g. vendor supplied 1.05 kg for 1 kg ordered) is left alone.
+        const orig = orderItems.find((o) => o.id === item.id) as any;
+        const weightFollow: Record<string, number> = {};
+        if (orig && Number(orig.quantity) !== Number(item.quantity)) {
+          for (const f of ['actual_weight', 'billed_weight', 'vendor_supplied_weight']) {
+            const v = orig[f];
+            if (v != null && Math.abs(Number(v) - Number(orig.quantity)) < 0.0005) weightFollow[f] = Number(item.quantity);
+          }
+        }
         const { error } = await supabase
           .from('order_items')
           .update({
+            ...weightFollow,
             product_id: item.product_id || null,
             product_name: item.product_name,
             quantity: item.quantity,
@@ -479,10 +491,12 @@ export function EditOrderDialog({ open, onOpenChange, order, orderItems }: EditO
       // Once an order is on vendor purchase orders, keep them in step: a changed vendor moves the
       // line to the new vendor's PO (and off the old one); changed or added lines update their POs.
       // Orders not yet on a PO are left alone: their lines are added when weights are saved.
+      // PO lines are found by the order, or by its lines (some lines carry only the line link)
+      const lineIds = orderItems.map((o) => o.id).filter(Boolean);
       const { count: poLines } = await supabase
         .from('purchase_order_items')
         .select('id', { count: 'exact', head: true })
-        .eq('order_id', order.id);
+        .or(lineIds.length ? `order_id.eq.${order.id},order_item_id.in.(${lineIds.join(',')})` : `order_id.eq.${order.id}`);
       if ((poLines ?? 0) > 0) {
         const r = await syncPOsFromWeightAdjustment(order.id);
         if (!r.success) toast.warning('Order saved, but the vendor purchase orders could not be updated: ' + (r.error || 'unknown error'));

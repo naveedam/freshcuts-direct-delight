@@ -215,6 +215,14 @@ export function WeightAdjustmentDialog({
   });
 
   const handleWeightChange = (itemId: string, weight: string) => {
+    // The vendor weight follows the actual weight while the two are the same; once it has been
+    // typed differently (vendor supplied a little more or less), it is left as it is.
+    const before = adjustedItems[itemId]?.weight;
+    setVendorWeights(prev => {
+      const v = prev[itemId];
+      const inStep = v == null || v === '' || v === before || (parseFloat(v) === parseFloat(before ?? ''));
+      return inStep ? { ...prev, [itemId]: weight } : prev;
+    });
     setAdjustedItems(prev => ({
       ...prev,
       [itemId]: { ...prev[itemId], weight }
