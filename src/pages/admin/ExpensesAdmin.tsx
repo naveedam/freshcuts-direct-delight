@@ -22,8 +22,14 @@ const CATEGORIES = [
   { value: 'Packaging', label: 'Packaging', subCategories: ['Bags', 'Boxes', 'Labels', 'Other'] },
   { value: 'Marketing', label: 'Marketing', subCategories: ['WhatsApp', 'Printing', 'Other'] },
   { value: 'Utilities', label: 'Utilities', subCategories: ['Electricity', 'Water', 'Rent', 'Phone', 'Internet', 'Other'] },
+  { value: 'Salaries', label: 'Salaries & Wages', subCategories: ['Staff salary', 'Helper wages', 'Bonus / incentive', 'Other'] },
+  { value: 'Professional Fees', label: 'Professional & Consulting Fees', subCategories: ['CA / Accounting', 'Consultant', 'Legal', 'Software / App', 'Other'] },
   { value: 'Miscellaneous', label: 'Miscellaneous', subCategories: ['Other'] },
+  // Money the owner or a partner takes out for themselves: recorded so the cash is accounted for,
+  // but never counted as a business cost (it is not an expense, so it stays out of profit).
+  { value: 'Drawings', label: 'Owner / Partner Drawings', subCategories: ['Owner', 'Partner', 'Other'] },
 ];
+const DRAWINGS = 'Drawings';
 
 // How an expense counts towards profit. Spread types are shared out over a period, so a bulk
 // purchase or a monthly bill doesn't make the day it's paid look like a loss.
@@ -107,10 +113,10 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
       if (!category || !amount || parseFloat(amount) <= 0) throw new Error('Category and amount are required');
       // Packaging stock and fixed overheads are shared out over the month of the expense date, so
       // one bill doesn't make a single day look like a loss. Daily costs count on their own day.
-      const spread = expenseType === 'packaging' || expenseType === 'overhead';
+      const spread = category !== DRAWINGS && (expenseType === 'packaging' || expenseType === 'overhead');
       const month = monthBounds(date || today);
       const { error } = await supabase.from('expenses').insert({
-        expense_type: expenseType,
+        expense_type: category === DRAWINGS ? 'capital' : expenseType, // drawings never count in profit
         spread_from: spread ? month.from : null,
         spread_to: spread ? month.to : null,
         expense_date: date,
@@ -177,12 +183,14 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
 
   const stats = useMemo(() => {
     if (!expenses) return null;
-    const total = expenses.reduce((s: number, e: any) => s + Number(e.amount), 0);
+    const isDrawing = (e: any) => e.category === DRAWINGS;
+    const drawings = expenses.filter(isDrawing).reduce((s: number, e: any) => s + Number(e.amount), 0);
+    const total = expenses.filter((e: any) => !isDrawing(e)).reduce((s: number, e: any) => s + Number(e.amount), 0);
     const bank = expenses.filter((e: any) => e.paid_by === 'bank').reduce((s: number, e: any) => s + Number(e.amount), 0);
     const oop = expenses.filter((e: any) => e.paid_by === 'out_of_pocket').reduce((s: number, e: any) => s + Number(e.amount), 0);
     const byCat: Record<string, number> = {};
-    expenses.forEach((e: any) => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount); });
-    return { total, bank, oop, byCat };
+    expenses.filter((e: any) => !isDrawing(e)).forEach((e: any) => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount); });
+    return { total, bank, oop, byCat, drawings };
   }, [expenses]);
 
   const handleExport = () => {
@@ -194,7 +202,7 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
         Category: e.category,
         'Sub Category': e.sub_category || '',
         Amount: Number(e.amount),
-        Type: TYPE_LABEL[e.expense_type] || 'Daily running cost',
+        Type: e.category === DRAWINGS ? 'Drawing (not an expense)' : (TYPE_LABEL[e.expense_type] || 'Daily running cost'),
         'Spread over': e.spread_from ? `${e.spread_from} to ${e.spread_to}` : '',
         'Paid By': e.paid_by === 'bank' ? 'FreshCuts Bank' : 'Out of Pocket',
         Payee: e.payee || '',
@@ -233,7 +241,7 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
                 <Select value={category} onValueChange={v => {
                   setCategory(v); setSubCategory('');
                   // Sensible default type for the category; can still be changed.
-                  const t = v === 'Packaging' ? 'packaging' : v === 'Utilities' ? 'overhead' : 'daily';
+                  const t = v === DRAWINGS ? 'capital' : v === 'Packaging' ? 'packaging' : ['Utilities', 'Salaries', 'Professional Fees'].includes(v) ? 'overhead' : 'daily';
                   setExpenseType(t);
                 }}>
                   <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
@@ -265,12 +273,16 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
               </div>
               <div>
                 <p className="text-xs text-muted-foreground mb-1">Type</p>
+                {category === DRAWINGS ? (
+                  <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">Drawing: not counted in profit</p>
+                ) : (
                 <Select value={expenseType} onValueChange={setExpenseType}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {EXPENSE_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                )}
               </div>
               <div>
                 <p className="text-xs text-muted-foreground mb-1">Paid By</p>
@@ -344,6 +356,9 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
                 <p className="text-xs text-muted-foreground">
                   Counted in profit: {formatCurrency(countedThisMonth ?? 0)}
                 </p>
+                {stats.drawings > 0 && (
+                  <p className="text-xs text-muted-foreground">Drawings (not an expense): {formatCurrency(stats.drawings)}</p>
+                )}
               </CardContent>
             </Card>
             <Card>
@@ -452,7 +467,9 @@ export default function ExpensesAdmin({ embedded = false }: { embedded?: boolean
                         <div>
                           <p className="text-sm font-medium">{e.category}</p>
                           {e.sub_category && <p className="text-xs text-muted-foreground">{e.sub_category}</p>}
-                          {e.expense_type && e.expense_type !== 'daily' && (
+                          {e.category === DRAWINGS ? (
+                            <p className="text-xs text-muted-foreground">Drawing: not counted in profit</p>
+                          ) : e.expense_type && e.expense_type !== 'daily' && (
                             <p className="text-xs text-muted-foreground">{TYPE_LABEL[e.expense_type]}</p>
                           )}
                           {e.spread_from && (

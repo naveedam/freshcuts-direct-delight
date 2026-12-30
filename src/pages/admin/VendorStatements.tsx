@@ -162,9 +162,10 @@ export default function VendorStatements({ embedded = false }: { embedded?: bool
   };
 
   const t = st?.totals;
-  const issues = t ? t.noPoCount + t.mismatchCount + t.rateMissingCount + (st!.orphans.length ? 1 : 0) : 0;
+  const openOrphans = st ? st.orphans.filter((o) => !o.settled) : [];
+  const issues = t ? t.noPoCount + t.mismatchCount + t.rateMissingCount + (openOrphans.length ? 1 : 0) : 0;
   const overall = !t || t.payable <= 0 ? null
-    : t.outstanding <= 0.5 ? { label: 'Paid', cls: STATUS_STYLE.paid }
+    : (t.outstanding <= 0.5 || (st!.lines.length > 0 && st!.lines.every((l) => l.status === 'paid'))) ? { label: 'Paid', cls: STATUS_STYLE.paid }
     : t.paid > 0 ? { label: 'Part paid', cls: STATUS_STYLE.partial }
     : { label: 'Unpaid', cls: STATUS_STYLE.pending };
 
@@ -319,10 +320,15 @@ export default function VendorStatements({ embedded = false }: { embedded?: bool
                 <Check ok={t!.rateMissingCount === 0}
                   text={t!.rateMissingCount === 0 ? 'Every line has a vendor rate'
                     : `${t!.rateMissingCount} line(s) have no vendor rate — set it on the order (Edit order) and refresh`} />
-                <Check ok={st.orphans.length === 0}
-                  text={st.orphans.length === 0 ? 'No purchase order lines without a matching order line'
-                    : `${st.orphans.length} PO line(s) in this period's POs aren't on this statement (${formatCurrency(t!.orphanAmount)}): ${
-                      st.orphans.slice(0, 3).map((o) => `${o.poNumber} ${o.item} — ${o.reason}`).join('; ')}${st.orphans.length > 3 ? '…' : ''}`} />
+                <Check ok={openOrphans.length === 0}
+                  text={openOrphans.length === 0 ? 'No purchase order lines without a matching order line'
+                    : `${openOrphans.length} PO line(s) in this period's POs aren't on this statement (${formatCurrency(t!.orphanAmount)}): ${
+                      openOrphans.slice(0, 3).map((o) => `${o.poNumber} ${o.item} — ${o.reason}`).join('; ')}${openOrphans.length > 3 ? '…' : ''}`} />
+                {t!.settledOrphanCount > 0 && (
+                  <p className="ml-6 text-xs text-muted-foreground">
+                    {t!.settledOrphanCount} line(s) without an order line are bill differences or on POs already paid ({formatCurrency(t!.settledOrphanAmount)}); they're left as billed and paid.
+                  </p>
+                )}
                 <Check ok
                   text={`Vendor ledger: POs up to ${fmtDay(st.to)} ${formatCurrency(st.ledger.posToDate)} − paid against them ${formatCurrency(st.ledger.paidToDate)} = ${formatCurrency(st.ledger.owedToDate)} owed; ${formatCurrency(st.ledger.owedAllDates)} owed across all dates${
                     st.ledger.advance > 0 ? ` (plus ${formatCurrency(st.ledger.advance)} paid in advance, not yet on a PO)` : ''}`} />

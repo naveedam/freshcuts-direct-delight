@@ -59,6 +59,8 @@ export interface OrphanPOLine {
   item: string;
   amount: number;
   reason: string;
+  /** Already settled: on a fully paid PO, or a deliberate adjustment line (bill difference, loss, …) */
+  settled: boolean;
 }
 
 export interface VendorPayment {
@@ -119,6 +121,8 @@ export interface VendorStatement {
     mismatchDelta: number;
     settledMismatchCount: number; // differences on POs that already have payments (left as billed)
     rateMissingCount: number;
+    settledOrphanCount: number;
+    settledOrphanAmount: number;
     orphanAmount: number;
   };
 }
@@ -131,6 +135,10 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const chunk = <T,>(a: T[], n = 200) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
 /** True when the line's purchase order already has money paid against it. */
+// Lines added to a PO on purpose to match the vendor's bill (bill differences, extra charged,
+// stock lost in delivery, reconciliation): they have no order line by design.
+const ADJUSTMENT_LINE = /bill difference|feroz charged|charged ₹|lost in delivery|theft|reconciliation|rounding|round-?off/i;
+
 export const onPaidPO = (l: { status: LineStatus }) => l.status === 'paid' || l.status === 'partial';
 
 export const vendorQty = (oi: any) =>
@@ -184,7 +192,7 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
 
   // PO lines: everything on the POs dated in the range (a few requests, run together), then any order
   // line whose PO is dated outside the range.
-  const PO_LINE_COLS = 'id, purchase_order_id, order_item_id, product_name, quantity, unit_cost, total_cost, tax_amount';
+  const PO_LINE_COLS = 'id, purchase_order_id, order_item_id, product_name, quantity, actual_received_weight, unit_cost, total_cost, tax_amount';
   const linesById = new Map<string, any>();
   const fetchLines = async (col: 'purchase_order_id' | 'order_item_id', ids: string[]) => {
     const pages = await mapLimit(chunk(ids, 150), 6, async (part) => {
@@ -232,9 +240,13 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
     const o = oi.orders;
     // Vendor weights go to 3 decimals (1.535 kg); rounding to 2 made 1.535 look like 1.54.
     const qty = Math.round(vendorQty(oi) * 1000) / 1000;
-    const rate = Number(oi.vendor_cost) || 0;
-    const amount = round2(qty * rate);
     const pl = lineByItem.get(oi.id);
+    // The order's vendor rate; when the order has none, the rate on its PO line (or the PO line's
+    // amount ÷ its quantity), so a line only counts as "no vendor rate" when neither has one.
+    const plQty = pl ? (Number(pl.actual_received_weight) || Number(pl.quantity) || 0) : 0;
+    const poRate = pl ? (Number(pl.unit_cost) || (plQty > 0 ? (Number(pl.total_cost) || 0) / plQty : 0)) : 0;
+    const rate = Number(oi.vendor_cost) || Math.round(poRate * 10000) / 10000 || 0;
+    const amount = round2(qty * rate);
     const po = pl ? poById.get(pl.purchase_order_id) : null;
     const poInfo = pl && po ? {
       id: po.id, number: po.po_number, lineId: pl.id,
@@ -244,7 +256,8 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
     const paid = po ? (paidByPO.get(po.id) || 0) : 0;
     const poTotal = po ? Number(po.total_amount) || 0 : 0;
     const status: LineStatus = !poInfo ? (o.weight_finalized ? 'no_po' : 'awaiting_weights')
-      : paid <= 0.009 ? 'pending' : paid + 0.009 >= poTotal ? 'paid' : 'partial';
+      // Same rule as the database: ₹1 or less left on a PO is round-off, so the PO is paid.
+      : paid <= 0.009 ? 'pending' : (po?.payment_status === 'paid' || paid + 1 >= poTotal) ? 'paid' : 'partial';
     return {
       orderItemId: oi.id, orderId: oi.order_id, vendorId: oi.vendor_id, vendorName: vendorNames[oi.vendor_id] || '—',
       date: istDate(o.created_at),
@@ -255,7 +268,7 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
       weightFinalized: !!o.weight_finalized,
       po: poInfo, status,
       mismatch: !!poInfo && (Math.abs(poInfo.amount - amount) > 0.5 || Math.abs(poInfo.qty - qty) > 0.005
-        || Math.abs(poInfo.rate - rate) > 0.005),
+        || (poInfo.rate > 0 && Math.abs(poInfo.rate - rate) > 0.005)),
       rateMissing: rate <= 0,
     };
   }).sort((a, b) => a.date.localeCompare(b.date) || a.apartment.localeCompare(b.apartment) || a.item.localeCompare(b.item));
@@ -285,7 +298,10 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
   linesById.forEach((pl: any) => {
     if (!rangePOIds.has(pl.purchase_order_id) || known.has(pl.id)) return;
     const po = poById.get(pl.purchase_order_id);
+    const poPaidFull = !!po && (paidByPO.get(po.id) || 0) + 1 >= (Number(po.total_amount) || 0);
+    const adjustment = !pl.order_item_id && ADJUSTMENT_LINE.test(String(pl.product_name || ''));
     orphans.push({
+      settled: poPaidFull || adjustment,
       poNumber: po?.po_number || '—', item: pl.product_name, amount: Number(pl.total_cost) || 0,
       reason: !pl.order_item_id ? 'Added to the PO by hand (no order line)'
         : itemIdsAll.has(pl.order_item_id) ? 'Order is cancelled or its invoice was cancelled'
@@ -341,7 +357,9 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
       settledMismatchCount: settledMism.length,
       mismatchDelta: round2(mism.reduce((s, l) => s + (l.po!.amount - l.amount), 0)),
       rateMissingCount: lines.filter((l) => l.rateMissing).length,
-      orphanAmount: round2(orphans.reduce((s, o) => s + o.amount, 0)),
+      orphanAmount: round2(orphans.filter((o) => !o.settled).reduce((s, o) => s + o.amount, 0)),
+      settledOrphanCount: orphans.filter((o) => o.settled).length,
+      settledOrphanAmount: round2(orphans.filter((o) => o.settled).reduce((s, o) => s + o.amount, 0)),
     },
   };
 }
