@@ -688,8 +688,11 @@ function FixDialog({ open, onOpenChange, statement, reload, onDone }: {
       const touched = new Set<string>();
       for (const l of fresh.lines.filter((x) => x.mismatch && x.po && (includePaid || !onPaidPO(x)))) {
         const patch: Record<string, unknown> = { quantity: l.qty, unit_cost: l.rate, total_cost: l.amount };
-        if (l.po!.taxAmount != null && l.po!.amount > 0) {
-          patch.tax_amount = Math.round((l.po!.taxAmount * l.amount / l.po!.amount) * 100) / 100;
+        // l.po.amount includes GST; keep the same GST share of the new amount
+        if (l.po!.taxAmount && l.po!.amount > 0) {
+          const tax = Math.round((l.po!.taxAmount * l.amount / l.po!.amount) * 100) / 100;
+          patch.tax_amount = tax;
+          patch.total_cost = Math.round((l.amount - tax) * 100) / 100;
         }
         const { error } = await db.from('purchase_order_items').update(patch).eq('id', l.po!.lineId);
         if (error) throw error;

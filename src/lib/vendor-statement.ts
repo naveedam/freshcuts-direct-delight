@@ -250,7 +250,8 @@ export async function loadVendorStatement(vendorId: string | 'all', from: string
     const po = pl ? poById.get(pl.purchase_order_id) : null;
     const poInfo = pl && po ? {
       id: po.id, number: po.po_number, lineId: pl.id,
-      qty: Number(pl.quantity) || 0, rate: Number(pl.unit_cost) || 0, amount: Number(pl.total_cost) || 0,
+      // amount includes any GST on the line: the order's rate is GST-inclusive (₹295 Perrier), the PO stores it split
+      qty: Number(pl.quantity) || 0, rate: Number(pl.unit_cost) || 0, amount: round2((Number(pl.total_cost) || 0) + (Number(pl.tax_amount) || 0)),
       taxAmount: pl.tax_amount == null ? null : Number(pl.tax_amount),
     } : null;
     const paid = po ? (paidByPO.get(po.id) || 0) : 0;
