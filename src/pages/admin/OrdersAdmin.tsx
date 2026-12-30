@@ -26,7 +26,7 @@ import { PartyLedgerSheet, type PartyKey } from '@/components/admin/PartyLedgerS
 import { PartyBulkPaymentDialog } from '@/components/admin/PartyBulkPaymentDialog';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatCurrency } from '@/lib/currency';
-import { markPOsPayableOnInvoice } from '@/lib/po-lifecycle';
+import { markPOsPayableOnInvoice, syncPOsFromWeightAdjustment } from '@/lib/po-lifecycle';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -590,7 +590,9 @@ export default function OrdersAdmin() {
       // Transition any linked purchase orders to "payable" — additive, no
       // change to invoice numbering or sale conversion logic.
       try {
-        // markPOsPayableOnInvoice is statically imported at top of file
+        // Make sure every line with a vendor is on that vendor's PO before invoicing. Without this,
+        // an order invoiced without going through Weights had no PO line at all.
+        await syncPOsFromWeightAdjustment(orderId);
         await markPOsPayableOnInvoice(orderId);
       } catch (e) { /* best-effort */ }
 
