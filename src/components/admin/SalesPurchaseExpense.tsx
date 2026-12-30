@@ -144,6 +144,11 @@ export function SalesPurchaseExpense() {
     if (!data || !valid) return null;
     const keys = bucketsBetween(range.from, range.to, grain);
     const rows = new Map(keys.map((k) => [k, { key: k, sales: 0, purchase: 0, expense: 0, orders: 0 }]));
+    // By day, only delivery counts against each day's profit; fixed overheads, packaging, salaries and
+    // other costs are kept for the period total (they'd make every quiet day look like a loss).
+    // By month, every expense counts in its month.
+    const byDay = grain === 'day';
+    let otherExpense = 0;
     const add = (day: string, field: 'sales' | 'purchase' | 'expense', amt: number) => {
       const r = rows.get(bucketOf(day, grain));
       if (r) r[field] += amt;
@@ -168,6 +173,20 @@ export function SalesPurchaseExpense() {
     const byCategory = new Map<string, number>();
     for (const e of data.expenses) {
       const amt = Number(e.amount) || 0;
+      if (byDay && !(e.category === 'Delivery' && !e.spread_from)) {
+        // counted once for the period, not per day
+        const share = !e.spread_from
+          ? (e.expense_date >= range.from && e.expense_date <= range.to ? amt : 0)
+          : (() => {
+              const span = daysBetween(e.spread_from, e.spread_to) + 1;
+              const from = e.spread_from > range.from ? e.spread_from : range.from;
+              const to = e.spread_to < range.to ? e.spread_to : range.to;
+              return to >= from ? (amt * (daysBetween(from, to) + 1)) / span : 0;
+            })();
+        otherExpense += share;
+        if (share) byCategory.set(e.category, (byCategory.get(e.category) || 0) + share);
+        continue;
+      }
       if (!e.spread_from) {
         if (e.expense_date >= range.from && e.expense_date <= range.to) {
           add(e.expense_date, 'expense', amt);
@@ -190,10 +209,13 @@ export function SalesPurchaseExpense() {
       return { ...r, label: bucketLabel(k, grain), gross: r.sales - r.purchase, net };
     });
     const sum = (f: 'sales' | 'purchase' | 'expense' | 'orders') => series.reduce((s, r) => s + r[f], 0);
-    const sales = sum('sales'), purchase = sum('purchase'), expense = sum('expense');
+    const sales = sum('sales'), purchase = sum('purchase'), dayExpense = sum('expense');
+    const expense = dayExpense + otherExpense;
     return {
       series,
-      totals: { sales, purchase, expense, orders: sum('orders'), gross: sales - purchase, net: sales - purchase - expense },
+      byDay,
+      otherExpense,
+      totals: { sales, purchase, expense, dayExpense, orders: sum('orders'), gross: sales - purchase, net: sales - purchase - expense },
       reconTotal,
       categories: [...byCategory.entries()].sort((a, b) => b[1] - a[1]),
     };
@@ -282,8 +304,8 @@ export function SalesPurchaseExpense() {
                   <Legend />
                   <Bar dataKey="sales" name="Sales" fill="hsl(142 71% 35%)" radius={[3, 3, 0, 0]} />
                   <Bar dataKey="purchase" name="Purchase" fill="hsl(217 70% 50%)" radius={[3, 3, 0, 0]} />
-                  <Bar dataKey="expense" name="Expense" fill="hsl(32 90% 50%)" radius={[3, 3, 0, 0]} />
-                  <Line dataKey="net" name="Net profit" stroke="hsl(0 0% 20%)" strokeWidth={2} dot={false} type="monotone" />
+                  <Bar dataKey="expense" name={view.byDay ? 'Delivery' : 'Expense'} fill="hsl(32 90% 50%)" radius={[3, 3, 0, 0]} />
+                  <Line dataKey="net" name={view.byDay ? 'Day profit' : 'Net profit'} stroke="hsl(0 0% 20%)" strokeWidth={2} dot={false} type="monotone" />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
@@ -296,8 +318,8 @@ export function SalesPurchaseExpense() {
                       <TableHead>{grain === 'day' ? 'Day' : 'Month'}</TableHead>
                       <TableHead className="text-right">Sales</TableHead>
                       <TableHead className="text-right">Purchase</TableHead>
-                      <TableHead className="text-right">Expense</TableHead>
-                      <TableHead className="text-right">Net profit</TableHead>
+                      <TableHead className="text-right">{view.byDay ? 'Delivery' : 'Expense'}</TableHead>
+                      <TableHead className="text-right">{view.byDay ? 'Day profit' : 'Net profit'}</TableHead>
                       <TableHead className="text-right">Margin</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -314,14 +336,38 @@ export function SalesPurchaseExpense() {
                     ))}
                   </TableBody>
                   <TableFooter>
-                    <TableRow>
-                      <TableCell className="font-semibold">Total</TableCell>
-                      <TableCell className="text-right font-semibold">{formatCurrency(t.sales)}</TableCell>
-                      <TableCell className="text-right font-semibold">{formatCurrency(t.purchase)}</TableCell>
-                      <TableCell className="text-right font-semibold">{formatCurrency(t.expense)}</TableCell>
-                      <TableCell className={`text-right font-semibold ${t.net < 0 ? 'text-destructive' : ''}`}>{formatCurrency(t.net)}</TableCell>
-                      <TableCell className="text-right font-semibold">{pct(t.net, t.sales)}</TableCell>
-                    </TableRow>
+                    {view.byDay ? (
+                      <>
+                        <TableRow>
+                          <TableCell className="font-semibold">Total of days</TableCell>
+                          <TableCell className="text-right font-semibold">{formatCurrency(t.sales)}</TableCell>
+                          <TableCell className="text-right font-semibold">{formatCurrency(t.purchase)}</TableCell>
+                          <TableCell className="text-right font-semibold">{formatCurrency(t.dayExpense)}</TableCell>
+                          <TableCell className="text-right font-semibold">{formatCurrency(t.gross - t.dayExpense)}</TableCell>
+                          <TableCell className="text-right font-semibold">{pct(t.gross - t.dayExpense, t.sales)}</TableCell>
+                        </TableRow>
+                        <TableRow>
+                          <TableCell colSpan={3}>Less fixed and other expenses (overheads, packaging, salaries…)</TableCell>
+                          <TableCell className="text-right">{formatCurrency(view.otherExpense)}</TableCell>
+                          <TableCell className="text-right">−{formatCurrency(view.otherExpense)}</TableCell>
+                          <TableCell />
+                        </TableRow>
+                        <TableRow>
+                          <TableCell colSpan={4} className="font-semibold">Net profit for the period</TableCell>
+                          <TableCell className={`text-right font-semibold ${t.net < 0 ? 'text-destructive' : ''}`}>{formatCurrency(t.net)}</TableCell>
+                          <TableCell className="text-right font-semibold">{pct(t.net, t.sales)}</TableCell>
+                        </TableRow>
+                      </>
+                    ) : (
+                      <TableRow>
+                        <TableCell className="font-semibold">Total</TableCell>
+                        <TableCell className="text-right font-semibold">{formatCurrency(t.sales)}</TableCell>
+                        <TableCell className="text-right font-semibold">{formatCurrency(t.purchase)}</TableCell>
+                        <TableCell className="text-right font-semibold">{formatCurrency(t.expense)}</TableCell>
+                        <TableCell className={`text-right font-semibold ${t.net < 0 ? 'text-destructive' : ''}`}>{formatCurrency(t.net)}</TableCell>
+                        <TableCell className="text-right font-semibold">{pct(t.net, t.sales)}</TableCell>
+                      </TableRow>
+                    )}
                   </TableFooter>
                 </Table>
               </div>

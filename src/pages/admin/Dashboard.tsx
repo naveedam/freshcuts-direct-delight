@@ -113,16 +113,18 @@ export default function AdminDashboard() {
     }
   });
 
-  // Expenses as they count towards today's profit: daily costs on their date, packaging and
-  // overheads shared out over the period they cover, capital purchases left out.
+  // Only today's delivery cost counts against the day's profit. Fixed overheads, packaging,
+  // salaries and other costs are counted in the period / monthly profit, not shared out per day.
   const { data: expensesCounted } = useQuery({
-    queryKey: ['admin', 'dashboard-expenses-today', istDay],
+    queryKey: ['admin', 'dashboard-delivery-today', istDay],
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc('expense_cost_between', { p_from: istDay, p_to: istDay });
-      if (!error) return Number(data) || 0;
-      // Older database without the function: fall back to what was paid today.
-      const { data: rows, error: e2 } = await supabase.from('expenses').select('amount').eq('expense_date', istDay);
-      if (e2) throw e2;
+      const { data: rows, error } = await supabase
+        .from('expenses')
+        .select('amount')
+        .eq('expense_date', istDay)
+        .eq('category', 'Delivery')
+        .neq('expense_type', 'capital');
+      if (error) throw error;
       return (rows || []).reduce((s, r) => s + Number(r.amount), 0);
     }
   });
@@ -368,8 +370,8 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <StatCard title="Sales Today" value={formatCurrency(stats?.salesToday || 0)} icon={IndianRupee} subtitle={`${stats?.ordersToday || 0} invoiced orders`} />
             <StatCard title="Vendor Cost" value={formatCurrency(stats?.vendorCostToday || 0)} icon={Package} subtitle="Today's procurement" />
-            <StatCard title="Operating Expenses" value={formatCurrency(stats?.expensesToday || 0)} icon={Receipt} subtitle="Counted today, incl. shared overheads" />
-            <StatCard title="Net Profit Today" value={formatCurrency(stats?.profitToday || 0)} icon={TrendingUp} tone={stats?.profitToday && stats.profitToday > 0 ? 'green' : 'red'} subtitle="Sales − Vendor − Expenses" />
+            <StatCard title="Delivery Cost" value={formatCurrency(stats?.expensesToday || 0)} icon={Receipt} subtitle="Today's delivery runs" />
+            <StatCard title="Profit Today" value={formatCurrency(stats?.profitToday || 0)} icon={TrendingUp} tone={(stats?.profitToday || 0) >= 0 ? 'green' : 'red'} subtitle="Sales − Vendor − Delivery, before fixed costs" />
             <StatCard title="Collections Today" value={formatCurrency(stats?.collectionsToday || 0)} icon={CreditCard} tone="green" subtitle="Payments received" />
           </div>
         </div>
