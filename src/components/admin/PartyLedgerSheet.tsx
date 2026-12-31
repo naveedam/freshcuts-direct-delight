@@ -75,7 +75,11 @@ export function PartyLedgerSheet({ open, onOpenChange, party, title }: Props) {
     // records share a payment_batch_id and are shown here as the one payment that was made.
     const batches = new Map<string, any[]>();
     for (const p of data.payments) {
-      const key = p.payment_batch_id || p.id;
+      // Payments recorded before batches existed, or split later by the automatic credit allocation,
+      // have no batch id; their pieces share the same payment time (to the minute), method and reference, so they are
+      // grouped on those (round-offs and other adjustments stay on their own line).
+      const key = p.payment_batch_id
+        || (p.is_adjustment ? p.id : `${new Date(p.payment_date).toISOString().slice(0, 16)}|${p.payment_method || ''}|${p.reference_number || ''}`);
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key)!.push(p);
     }
