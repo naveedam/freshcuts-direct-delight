@@ -55,7 +55,7 @@ export function VendorPaymentsDialog({ vendor, open, onOpenChange, preselectedPo
     queryFn: async () => {
       return await fetchAllRows<any>(() => supabase
         .from('purchase_orders')
-        .select('id, po_number, total_amount, paid_amount, payment_status, status')
+        .select('id, po_number, order_date, total_amount, paid_amount, payment_status, status')
         .eq('vendor_id', vendor.id)
         .neq('status', 'cancelled')
         .order('created_at', { ascending: false })
@@ -101,14 +101,21 @@ export function VendorPaymentsDialog({ vendor, open, onOpenChange, preselectedPo
         }
       }
 
+      // A payment against one PO is for that PO's day, so Vendor Statements can show its period;
+      // with no note typed, the note says which PO it paid.
+      const po = (vendorPOs as any[] | undefined)?.find((p) => p.id === selectedPoId);
+      const poDay = po?.order_date
+        ? new Date(po.order_date).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+        : null;
       const { error } = await supabase.from('vendor_payments').insert({
         vendor_id: vendor.id,
         purchase_order_id: selectedPoId || null,
         amount: payAmount,
         payment_method: paymentMethod,
         reference_number: referenceNumber || null,
-        notes: notes || null
-      });
+        notes: notes || (po ? `Paid on ${po.po_number}` : 'Paid against the oldest unpaid POs'),
+        ...(poDay ? { period_from: poDay, period_to: poDay } : {}),
+      } as any);
       if (error) throw error;
 
       // A payment for a PO: recalculate that PO's paid amount and status from its payments.

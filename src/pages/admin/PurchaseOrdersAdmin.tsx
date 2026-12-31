@@ -164,7 +164,7 @@ export default function PurchaseOrdersAdmin({ embedded = false }: { embedded?: b
         payment_date: new Date().toISOString(),
         payment_method: weeklyPayMethod,
         reference_number: weeklyPayRef || null,
-        notes: weeklyPayNotes || null,
+        notes: weeklyPayNotes || 'Paid against the oldest unpaid POs',
       });
 
       // The database applies a payment without a PO to this vendor's oldest unpaid POs (splitting it
