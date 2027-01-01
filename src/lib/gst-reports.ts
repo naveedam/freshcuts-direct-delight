@@ -36,6 +36,26 @@ export function generateMonthOptions(): MonthOption[] {
   return options;
 }
 
+// Chapter headings used by the shop, for the HSN summary's description column
+const HSN_DESCRIPTION: Record<string, string> = {
+  '0201': 'Meat of bovine animals, fresh or chilled',
+  '0202': 'Meat of bovine animals, frozen',
+  '0204': 'Meat of sheep or goats',
+  '0206': 'Edible offal of bovine animals, sheep, goats',
+  '0207': 'Meat and edible offal of poultry',
+  '0302': 'Fish, fresh or chilled',
+  '0303': 'Fish, frozen',
+  '0304': 'Fish fillets and other fish meat',
+  '0306': 'Crustaceans (prawns, crabs)',
+  '0307': 'Molluscs (squid, clams)',
+  '0401': 'Milk and cream',
+  '0406': 'Cheese and curd (paneer)',
+  '0407': 'Birds\' eggs, in shell',
+  '1601': 'Sausages and similar meat products',
+  '1602': 'Other prepared or preserved meat',
+  '2201': 'Waters, including mineral and aerated waters',
+};
+
 /**
  * Generate GSTR-1 data from invoices
  */
@@ -75,6 +95,39 @@ export function generateGSTR1(
     invoice.items.forEach(rawItem => {
       const item = scaleItem(rawItem, scale);
       totalValue += item.total_price;
+
+      // HSN summary (Table 12): every item, taxable and exempt alike, by 4-digit HSN, rate and unit.
+      // Exempt / nil items go in at 0% with their value and no tax.
+      {
+        const taxable = item.gst_type === 'taxable';
+        const rate = taxable ? Number(item.gst_rate) || 0 : 0;
+        const hsn = String(item.hsn_code || '').replace(/\D/g, '').slice(0, 4) || 'N/A';
+        const unit = item.is_unit ? 'NOS' : 'KGS';
+        const qty = Number(item.billed_qty ?? item.quantity) || 0;
+        const value = taxable ? item.taxable_value : item.total_price;
+        const key = `${hsn}_${rate}_${unit}`;
+        const h = hsnMap.get(key);
+        if (h) {
+          h.quantity += qty;
+          h.taxable_value += value;
+          h.integrated_tax += taxable ? item.igst_amount : 0;
+          h.central_tax += taxable ? item.cgst_amount : 0;
+          h.state_tax += taxable ? item.sgst_amount : 0;
+        } else {
+          hsnMap.set(key, {
+            hsn_code: hsn,
+            description: HSN_DESCRIPTION[hsn] || item.product_name,
+            quantity: qty,
+            unit,
+            rate,
+            taxable_value: value,
+            integrated_tax: taxable ? item.igst_amount : 0,
+            central_tax: taxable ? item.cgst_amount : 0,
+            state_tax: taxable ? item.sgst_amount : 0,
+            cess: 0,
+          });
+        }
+      }
       
       if (item.gst_type === 'nil') {
         table8.nil_rated += item.total_price;
@@ -97,32 +150,6 @@ export function generateGSTR1(
             cgst: item.cgst_amount,
             sgst: item.sgst_amount,
             igst: item.igst_amount,
-            cess: 0,
-          });
-        }
-        
-        // HSN Summary
-        const hsnCode = item.hsn_code || 'N/A';
-        const hsnKey = `${hsnCode}_${rate}`;
-        const existingHSN = hsnMap.get(hsnKey);
-        
-        if (existingHSN) {
-          existingHSN.quantity += item.quantity;
-          existingHSN.taxable_value += item.taxable_value;
-          existingHSN.integrated_tax += item.igst_amount;
-          existingHSN.central_tax += item.cgst_amount;
-          existingHSN.state_tax += item.sgst_amount;
-        } else {
-          hsnMap.set(hsnKey, {
-            hsn_code: hsnCode,
-            description: item.product_name,
-            quantity: item.quantity,
-            unit: 'NOS',
-            rate,
-            taxable_value: item.taxable_value,
-            integrated_tax: item.igst_amount,
-            central_tax: item.cgst_amount,
-            state_tax: item.sgst_amount,
             cess: 0,
           });
         }
@@ -152,7 +179,16 @@ export function generateGSTR1(
     return_period: returnPeriod,
     table_4: Array.from(table4Map.values()).sort((a, b) => a.rate - b.rate),
     table_8: [table8],
-    hsn_summary: Array.from(hsnMap.values()).sort((a, b) => a.hsn_code.localeCompare(b.hsn_code)),
+    hsn_summary: Array.from(hsnMap.values())
+      .map((h) => ({
+        ...h,
+        quantity: Math.round(h.quantity * 1000) / 1000,
+        taxable_value: Math.round(h.taxable_value * 100) / 100,
+        integrated_tax: Math.round(h.integrated_tax * 100) / 100,
+        central_tax: Math.round(h.central_tax * 100) / 100,
+        state_tax: Math.round(h.state_tax * 100) / 100,
+      }))
+      .sort((a, b) => a.hsn_code.localeCompare(b.hsn_code) || a.rate - b.rate),
     b2cs: Array.from(b2csMap.values()),
     total_invoices: invoices.length,
     total_value: totalValue,
@@ -260,6 +296,11 @@ export function validateGSTR1(data: GSTR1Data): ValidationResult {
     warnings.push(`Table 4 tax (₹${totalTable4Tax.toFixed(2)}) doesn't match HSN summary (₹${hsnTotalTax.toFixed(2)})`);
   }
   
+  const noHsn = data.hsn_summary.filter((r) => r.hsn_code === 'N/A');
+  if (noHsn.length) {
+    warnings.push(`HSN summary: ${noHsn.length} line(s) have no HSN code (₹${noHsn.reduce((s, r) => s + r.taxable_value, 0).toFixed(2)}). Set the HSN on those products.`);
+  }
+
   // Check if all exempt
   const hasExempt = data.table_8.some(r => r.nil_rated > 0 || r.exempted > 0);
   const hasTaxable = data.table_4.some(r => r.taxable_value > 0);
@@ -363,13 +404,16 @@ export function exportGSTR1AsJSON(data: GSTR1Data): string {
       csamt: item.cess,
       typ: item.type,
     })),
+    // Table 12, split into B2B and B2C since May 2025; all sales here are to consumers (B2C)
     hsn: {
-      data: data.hsn_summary.map(item => ({
+      hsn_b2b: [],
+      hsn_b2c: data.hsn_summary.map((item, i) => ({
+        num: i + 1,
         hsn_sc: item.hsn_code,
         desc: item.description,
         uqc: item.unit,
-        qty: item.quantity,
-        val: Number(item.taxable_value.toFixed(2)),
+        qty: Number(item.quantity.toFixed(3)),
+        rt: item.rate,
         txval: Number(item.taxable_value.toFixed(2)),
         iamt: Number(item.integrated_tax.toFixed(2)),
         camt: Number(item.central_tax.toFixed(2)),

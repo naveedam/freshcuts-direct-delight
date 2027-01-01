@@ -120,4 +120,8 @@ export interface InvoiceItemForReport {
   cgst_amount: number;
   sgst_amount: number;
   igst_amount: number;
+  /** quantity actually billed (billed / weighed weight, else quantity) */
+  billed_qty?: number;
+  /** sold by the piece (NOS) rather than by weight (KGS) */
+  is_unit?: boolean;
 }

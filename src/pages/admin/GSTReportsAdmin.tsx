@@ -112,6 +112,12 @@ export default function GSTReportsAdmin() {
       const items = await fetchAllRows<any>(() =>
         supabase.from('order_items').select('*').in('order_id', orderIds)
       );
+      // Each product's HSN and whether it is sold by the piece, for the HSN summary
+      const productIds = [...new Set((items || []).map((i: any) => i.product_id).filter(Boolean))];
+      const products = productIds.length
+        ? await fetchAllRows<any>(() => supabase.from('products').select('id, name, hsn_code, pricing_model').in('id', productIds))
+        : [];
+      const productById = new Map((products || []).map((p: any) => [p.id, p]));
       
       // Map to InvoiceForReport format
       const invoiceData: InvoiceForReport[] = orders.map(order => ({
@@ -129,7 +135,9 @@ export default function GSTReportsAdmin() {
             quantity: item.quantity,
             unit_price: item.unit_price,
             total_price: item.total_price,
-            hsn_code: item.hsn_code,
+            hsn_code: item.hsn_code || productById.get(item.product_id)?.hsn_code || null,
+            billed_qty: Number(item.billed_weight) || Number(item.actual_weight) || Number(item.quantity) || 0,
+            is_unit: productById.get(item.product_id)?.pricing_model === 'unit_based',
             gst_type: item.gst_type,
             gst_rate: item.gst_rate,
             taxable_value: item.taxable_value,
